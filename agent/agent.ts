@@ -1,6 +1,180 @@
-import { defineAgent } from "eve";
+import { createGroq } from "@ai-sdk/groq";
+import { createOpenRouter } from "@openrouter/ai-sdk-provider";
+import { defineAgent, type EveLanguageModel } from "eve";
+
+type LanguageModel = ReturnType<ReturnType<typeof createGroq>>;
+type CallOptions = Parameters<LanguageModel["doStream"]>[0];
+type GenerateResult = Awaited<ReturnType<LanguageModel["doGenerate"]>>;
+type StreamResult = Awaited<ReturnType<LanguageModel["doStream"]>>;
+type StreamPart = StreamResult["stream"] extends ReadableStream<infer T> ? T : never;
+
+type ModelCandidate = {
+  model: LanguageModel;
+  supportsReasoning: boolean;
+};
+
+const openrouter = createOpenRouter({
+  apiKey: process.env.OPENROUTER_API_KEY,
+  compatibility: "strict",
+});
+
+const groq = createGroq({
+  apiKey: process.env.GROQ_API_KEY,
+});
+
+const CANDIDATES: ModelCandidate[] = [
+  // OpenRouter primary and GPT fallbacks
+  { model: openrouter.chat("openai/gpt-4o"), supportsReasoning: false },
+  { model: openrouter.chat("openai/gpt-4.1"), supportsReasoning: false },
+  { model: openrouter.chat("openai/gpt-4o-mini"), supportsReasoning: false },
+  { model: openrouter.chat("openai/gpt-4.1-mini"), supportsReasoning: false },
+  // Groq fallbacks (excluding llama-3.3-70b)
+  { model: groq("openai/gpt-oss-120b"), supportsReasoning: true },
+  { model: groq("openai/gpt-oss-20b"), supportsReasoning: true },
+  { model: groq("qwen/qwen3.6-27b"), supportsReasoning: true },
+  { model: groq("llama-3.1-8b-instant"), supportsReasoning: false },
+];
+
+const METADATA_ONLY_PARTS = new Set<StreamPart["type"]>([
+  "stream-start",
+  "response-metadata",
+  "ping",
+]);
+
+function optionsForCandidate(options: CallOptions, candidate: ModelCandidate): CallOptions {
+  if (candidate.supportsReasoning) {
+    return options;
+  }
+  const { reasoning: _ignored, ...rest } = options;
+  return rest;
+}
+
+function createFallbackModel(candidates: ModelCandidate[]): EveLanguageModel & LanguageModel {
+  const primary = candidates[0]!.model;
+
+  const openStreamAt = async (
+    startIndex: number,
+    options: CallOptions,
+  ): Promise<{ index: number; result: StreamResult }> => {
+    let lastError: unknown;
+    for (let i = startIndex; i < candidates.length; i++) {
+      const candidate = candidates[i]!;
+      try {
+        const result = await candidate.model.doStream(optionsForCandidate(options, candidate));
+        return { index: i, result };
+      } catch (error) {
+        if (options.abortSignal?.aborted) {
+          throw error;
+        }
+        lastError = error;
+      }
+    }
+    throw lastError;
+  };
+
+  return {
+    specificationVersion: "v4",
+    provider: primary.provider,
+    modelId: primary.modelId,
+    supportedUrls: primary.supportedUrls,
+
+    async doGenerate(options: CallOptions): Promise<GenerateResult> {
+      let lastError: unknown;
+      for (const candidate of candidates) {
+        try {
+          return await candidate.model.doGenerate(optionsForCandidate(options, candidate));
+        } catch (error) {
+          if (options.abortSignal?.aborted) {
+            throw error;
+          }
+          lastError = error;
+        }
+      }
+      throw lastError;
+    },
+
+    async doStream(options: CallOptions): Promise<StreamResult> {
+      const initial = await openStreamAt(0, options);
+      let currentIndex = initial.index;
+      let reader = initial.result.stream.getReader();
+      let pendingMetadata: StreamPart[] = [];
+      let hasEmittedContent = false;
+
+      const stream = new ReadableStream<StreamPart>({
+        async pull(controller) {
+          while (true) {
+            try {
+              const { value, done } = await reader.read();
+
+              if (done) {
+                for (const part of pendingMetadata) {
+                  controller.enqueue(part);
+                }
+                pendingMetadata = [];
+                controller.close();
+                return;
+              }
+
+              // Retry with the next fallback if a stream-level error arrives before any output.
+              if (
+                value.type === "error" &&
+                !hasEmittedContent &&
+                !options.abortSignal?.aborted &&
+                currentIndex + 1 < candidates.length
+              ) {
+                await reader.cancel().catch(() => {});
+                pendingMetadata = [];
+                const next = await openStreamAt(currentIndex + 1, options);
+                currentIndex = next.index;
+                reader = next.result.stream.getReader();
+                continue;
+              }
+
+              if (!hasEmittedContent && METADATA_ONLY_PARTS.has(value.type)) {
+                pendingMetadata.push(value);
+                continue;
+              }
+
+              hasEmittedContent = true;
+              for (const part of pendingMetadata) {
+                controller.enqueue(part);
+              }
+              pendingMetadata = [];
+              controller.enqueue(value);
+              return;
+            } catch (error) {
+              if (
+                !hasEmittedContent &&
+                !options.abortSignal?.aborted &&
+                currentIndex + 1 < candidates.length
+              ) {
+                await reader.cancel().catch(() => {});
+                pendingMetadata = [];
+                const next = await openStreamAt(currentIndex + 1, options);
+                currentIndex = next.index;
+                reader = next.result.stream.getReader();
+                continue;
+              }
+              controller.error(error);
+              return;
+            }
+          }
+        },
+        async cancel(reason) {
+          await reader.cancel(reason).catch(() => {});
+        },
+      });
+
+      return {
+        ...initial.result,
+        stream,
+      };
+    },
+  };
+}
 
 export default defineAgent({
-  model: "openai/gpt-6-luna-fast",
+  model: createFallbackModel(CANDIDATES),
+  modelContextWindowTokens: 128_000,
   reasoning: "high",
 });
