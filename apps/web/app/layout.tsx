@@ -20,8 +20,9 @@ const mono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "eve Next.js Starter",
-  description: "A Next.js starter for eve agents with AI Elements.",
+  title: "Fine Print — Founder Contract Desk",
+  description:
+    "Plain-English vendor contract review, notice-window radar, and lawyer escalations for startup founders.",
 };
 
 export default function RootLayout({ children }: { readonly children: ReactNode }) {
