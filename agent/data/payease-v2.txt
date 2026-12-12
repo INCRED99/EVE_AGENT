@@ -1,0 +1,22 @@
+PAYEASE PAYMENT GATEWAY — MERCHANT AGREEMENT (VERSION 2 - REVISED DRAFT)
+
+Clause 3 (Fees & Term):
+Initial Term is 12 months. Platform fee is ₹4,000/month. The Minimum Commitment Fee for the Initial Term is ₹1,20,000, renewing at a 15% uplift on each automatic renewal.
+
+Clause 7 (Settlement Hold):
+PayEase may hold merchant settlement payouts for up to three (3) business days during routine risk review.
+
+Clause 10 (Fee Revisions):
+Provider may revise transaction processing fees only upon thirty (30) days' prior written notice sent by email to the Merchant's registered billing contact.
+
+Clause 12 (Termination for Convenience):
+Either party may terminate for convenience on 30 days' notice.
+
+Clause 15 (Auto-Renewal):
+This Agreement shall automatically renew for successive 12-month periods unless either party gives written notice at least ninety (90) days prior to the end of the then-current Term.
+
+Clause 19 (Minimum Commitment):
+The Minimum Commitment Fee is payable for the full Term regardless of termination.
+
+Clause 22 (Governing Law & Disputes):
+This Agreement is governed by the laws of Singapore. Disputes shall be resolved by arbitration in Singapore.

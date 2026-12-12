@@ -11,6 +11,8 @@ type StreamPart = StreamResult["stream"] extends ReadableStream<infer T> ? T : n
 type ModelCandidate = {
   model: LanguageModel;
   supportsReasoning: boolean;
+  images?: boolean;
+  pdf?: boolean;
 };
 
 const openrouter = createOpenRouter({
@@ -24,14 +26,14 @@ const groq = createGroq({
 
 const CANDIDATES: ModelCandidate[] = [
   // OpenRouter primary and GPT fallbacks
-  { model: openrouter.chat("openai/gpt-4o"), supportsReasoning: false },
-  { model: openrouter.chat("openai/gpt-4.1"), supportsReasoning: false },
-  { model: openrouter.chat("openai/gpt-4o-mini"), supportsReasoning: false },
-  { model: openrouter.chat("openai/gpt-4.1-mini"), supportsReasoning: false },
+  { model: openrouter.chat("openai/gpt-4o"), supportsReasoning: false, images: true, pdf: true },
+  { model: openrouter.chat("openai/gpt-4.1"), supportsReasoning: false, images: true, pdf: true },
+  { model: openrouter.chat("openai/gpt-4o-mini"), supportsReasoning: false, images: true, pdf: true },
+  { model: openrouter.chat("openai/gpt-4.1-mini"), supportsReasoning: false, images: true, pdf: true },
   // Groq fallbacks (excluding llama-3.3-70b)
   { model: groq("openai/gpt-oss-120b"), supportsReasoning: true },
   { model: groq("openai/gpt-oss-20b"), supportsReasoning: true },
-  { model: groq("qwen/qwen3.6-27b"), supportsReasoning: true },
+  { model: groq("qwen/qwen3.8-27b"), supportsReasoning: true, images: true },
   { model: groq("llama-3.1-8b-instant"), supportsReasoning: false },
 ];
 
@@ -40,6 +42,21 @@ const METADATA_ONLY_PARTS = new Set<StreamPart["type"]>([
   "response-metadata",
   "ping",
 ]);
+
+// Skip models that cannot read an attached image or PDF.
+function canHandle(candidate: ModelCandidate, options: CallOptions): boolean {
+  for (const message of options.prompt) {
+    if (message.role === "system") continue;
+    for (const part of message.content) {
+      if (part.type !== "file") continue;
+      if (part.mediaType.startsWith("image") && !candidate.images) return false;
+      if (part.mediaType === "application/pdf" && !candidate.pdf) return false;
+    }
+  }
+  return true;
+}
+
+const NO_MODEL_MESSAGE = "No model can read this input";
 
 function optionsForCandidate(options: CallOptions, candidate: ModelCandidate): CallOptions {
   if (candidate.supportsReasoning) {
@@ -56,9 +73,10 @@ function createFallbackModel(candidates: ModelCandidate[]): EveLanguageModel & L
     startIndex: number,
     options: CallOptions,
   ): Promise<{ index: number; result: StreamResult }> => {
-    let lastError: unknown;
+    let lastError: unknown = new Error(NO_MODEL_MESSAGE);
     for (let i = startIndex; i < candidates.length; i++) {
       const candidate = candidates[i]!;
+      if (!canHandle(candidate, options)) continue;
       try {
         const result = await candidate.model.doStream(optionsForCandidate(options, candidate));
         return { index: i, result };
@@ -79,8 +97,9 @@ function createFallbackModel(candidates: ModelCandidate[]): EveLanguageModel & L
     supportedUrls: primary.supportedUrls,
 
     async doGenerate(options: CallOptions): Promise<GenerateResult> {
-      let lastError: unknown;
+      let lastError: unknown = new Error(NO_MODEL_MESSAGE);
       for (const candidate of candidates) {
+        if (!canHandle(candidate, options)) continue;
         try {
           return await candidate.model.doGenerate(optionsForCandidate(options, candidate));
         } catch (error) {
@@ -122,7 +141,7 @@ function createFallbackModel(candidates: ModelCandidate[]): EveLanguageModel & L
                 !options.abortSignal?.aborted &&
                 currentIndex + 1 < candidates.length
               ) {
-                await reader.cancel().catch(() => {});
+                await reader.cancel().catch(() => { });
                 pendingMetadata = [];
                 const next = await openStreamAt(currentIndex + 1, options);
                 currentIndex = next.index;
@@ -148,7 +167,7 @@ function createFallbackModel(candidates: ModelCandidate[]): EveLanguageModel & L
                 !options.abortSignal?.aborted &&
                 currentIndex + 1 < candidates.length
               ) {
-                await reader.cancel().catch(() => {});
+                await reader.cancel().catch(() => { });
                 pendingMetadata = [];
                 const next = await openStreamAt(currentIndex + 1, options);
                 currentIndex = next.index;
@@ -161,7 +180,7 @@ function createFallbackModel(candidates: ModelCandidate[]): EveLanguageModel & L
           }
         },
         async cancel(reason) {
-          await reader.cancel(reason).catch(() => {});
+          await reader.cancel(reason).catch(() => { });
         },
       });
 

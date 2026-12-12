@@ -3,7 +3,7 @@
 import { InputGroup, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group";
 import { cn } from "@/lib/utils";
 import type { FileUIPart } from "ai";
-import { ArrowUpIcon } from "lucide-react";
+import { ArrowUpIcon, FileTextIcon, PaperclipIcon, XIcon } from "lucide-react";
 import { nanoid } from "nanoid";
 import type {
   ChangeEventHandler,
@@ -48,6 +48,7 @@ interface AttachmentsContext {
   add: (files: File[] | FileList) => void;
   remove: (id: string) => void;
   clear: () => void;
+  openFilePicker: () => void;
 }
 
 const LocalAttachmentsContext = createContext<AttachmentsContext | null>(null);
@@ -89,6 +90,7 @@ export const PromptInput = ({
   ...props
 }: PromptInputProps) => {
   const formRef = useRef<HTMLFormElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [files, setFiles] = useState<(FileUIPart & { id: string })[]>([]);
   const filesRef = useRef(files);
 
@@ -203,7 +205,14 @@ export const PromptInput = ({
     [add],
   );
 
-  const attachments = useMemo(() => ({ add, clear, files, remove }), [add, clear, files, remove]);
+  const openFilePicker = useCallback(() => {
+    fileInputRef.current?.click();
+  }, []);
+
+  const attachments = useMemo(
+    () => ({ add, clear, files, remove, openFilePicker }),
+    [add, clear, files, remove, openFilePicker],
+  );
 
   const handleSubmit: FormEventHandler<HTMLFormElement> = useCallback(
     async (event) => {
@@ -239,6 +248,7 @@ export const PromptInput = ({
         className="hidden"
         multiple={multiple}
         onChange={handleChange}
+        ref={fileInputRef}
         title="Upload files"
         type="file"
       />
@@ -368,3 +378,53 @@ export const PromptInputSubmit = ({
     {children ?? <ArrowUpIcon className="size-4" />}
   </InputGroupButton>
 );
+
+export const PromptInputAttachButton = ({
+  className,
+  disabled,
+  ...props
+}: ComponentProps<typeof InputGroupButton>) => {
+  const { openFilePicker } = usePromptInputAttachments();
+  return (
+    <InputGroupButton
+      aria-label="Attach contract file or photo"
+      className={cn("absolute right-12 bottom-2.5 rounded-full", className)}
+      disabled={disabled}
+      onClick={openFilePicker}
+      size="icon-sm"
+      title="Attach PDF, DOCX, EML, TXT, or photo"
+      type="button"
+      variant="ghost"
+      {...props}
+    >
+      <PaperclipIcon className="size-4" />
+    </InputGroupButton>
+  );
+};
+
+export const PromptInputAttachments = ({ className }: { className?: string }) => {
+  const { files, remove } = usePromptInputAttachments();
+  if (files.length === 0) return null;
+
+  return (
+    <div className={cn("flex flex-wrap gap-1.5 px-3 pt-2.5", className)}>
+      {files.map((file) => (
+        <span
+          className="inline-flex max-w-full items-center gap-1.5 rounded-full border bg-background/80 px-2.5 py-1 text-xs text-foreground"
+          key={file.id}
+        >
+          <FileTextIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="max-w-44 truncate">{file.filename ?? "Attachment"}</span>
+          <button
+            aria-label={`Remove ${file.filename ?? "attachment"}`}
+            className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={() => remove(file.id)}
+            type="button"
+          >
+            <XIcon className="size-3" />
+          </button>
+        </span>
+      ))}
+    </div>
+  );
+};

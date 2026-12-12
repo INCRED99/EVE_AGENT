@@ -11,8 +11,8 @@ import {
   type Activity,
 } from "eve/events";
 import { useEveAgent } from "eve/react";
-import { AlertCircleIcon, BrainIcon, PlusIcon, SquareIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { AlertCircleIcon, BrainIcon, CalendarClockIcon, PlusIcon, SquareIcon, XIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import {
   Conversation,
   ConversationContent,
@@ -22,6 +22,8 @@ import {
 import { Message, MessageContent } from "@/components/ai-elements/message";
 import {
   PromptInput,
+  PromptInputAttachButton,
+  PromptInputAttachments,
   PromptInputButton,
   type PromptInputMessage,
   PromptInputSubmit,
@@ -34,8 +36,48 @@ import { cn } from "@/lib/utils";
 import { AgentMessage } from "./agent-message";
 import { WEB_CHAT_AGENT } from "@/app/eve-agent";
 
-const DEFAULT_AGENT_NAME = "eve-agent";
+const DEFAULT_AGENT_NAME = "Fine Print";
 const AGENT_NAME = WEB_CHAT_AGENT ?? DEFAULT_AGENT_NAME;
+
+type ClosingSoonEntry = {
+  id: string;
+  name: string;
+  noticeStatus: string;
+  lastNoticeDate: string | null;
+  daysUntilDeadline: number | null;
+  daysPastDeadline: number | null;
+  nextTermLastNoticeDate: string | null;
+  annualFeeInr: number | null;
+  missingFields: string[];
+};
+
+type ClosingSoonResponse = {
+  today: string;
+  windowDays: number;
+  closingSoon: ClosingSoonEntry[];
+  missed: ClosingSoonEntry[];
+  openLater: ClosingSoonEntry[];
+  missingDates: ClosingSoonEntry[];
+};
+
+const QUICK_PROMPTS = [
+  {
+    label: "Closing soon",
+    prompt: "Check which signed contracts have notice windows closing soon or already missed.",
+  },
+  {
+    label: "Ghost subscriptions",
+    prompt: "Run a ghost subscription check across our active tools and ask if we are still using any that renew soon.",
+  },
+  {
+    label: "PayEase trap check",
+    prompt: "Run a Trap Check comparing PayEase v1 and PayEase v2.",
+  },
+  {
+    label: "3-month shutdown",
+    prompt: "What if we shut down CloudLedger CRM in 3 months?",
+  },
+] as const;
 
 export function AgentChat({
   sessionId,
@@ -47,7 +89,27 @@ export function AgentChat({
   const [cancellationError, setCancellationError] = useState<string>();
   const [endedSessionId, setEndedSessionId] = useState<string>();
   const [hasInputText, setHasInputText] = useState(false);
+  const [showClosingSoon, setShowClosingSoon] = useState(false);
+  const [closingSoonData, setClosingSoonData] = useState<ClosingSoonResponse>();
+  const [closingSoonError, setClosingSoonError] = useState<string>();
   const hasSubmittedMessage = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/closing-soon")
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then((data: ClosingSoonResponse) => {
+        if (active) setClosingSoonData(data);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setClosingSoonError(err instanceof Error ? err.message : "Failed to load notice check.");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const replaceSessionRoute = (nextSessionId: string) => {
     if (sessionId !== undefined) return;
     const pathname = `/s/${encodeURIComponent(nextSessionId)}`;
@@ -152,13 +214,29 @@ export function AgentChat({
     await agent.send(parts, options);
   };
 
+  const sendQuickPrompt = async (prompt: string) => {
+    if (isResuming) return;
+    setCancellationError(undefined);
+    setShowClosingSoon(false);
+    hasSubmittedMessage.current = true;
+    if (agent.session !== undefined) replaceSessionRoute(agent.session.sessionId);
+    const options = turnOpen ? { turnPolicy: "steer" as const } : undefined;
+    await agent.send(prompt, options);
+  };
+
+  const alertCount =
+    (closingSoonData?.closingSoon.length ?? 0) + (closingSoonData?.missed.length ?? 0);
+
   const composer = (
-    <PromptInput onSubmit={handleSubmit}>
+    <PromptInput multiple onSubmit={handleSubmit}>
+      <PromptInputAttachments />
       <PromptInputTextarea
+        className="pr-20"
         disabled={isResuming}
         onChange={(event) => setHasInputText(event.currentTarget.value.trim().length > 0)}
-        placeholder="Send a message…"
+        placeholder="Paste a clause or attach a PDF, DOCX, EML, or contract photo…"
       />
+      <PromptInputAttachButton disabled={isResuming} />
       <ComposerAction
         hasInputText={hasInputText}
         canCancel={turnOpen}
@@ -171,7 +249,24 @@ export function AgentChat({
   return (
     <main className="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
       {showConversationLayout ? (
-        <ChatHeader canStartNewChat={activeSessionId !== undefined} />
+        <ChatHeader
+          alertCount={alertCount}
+          canStartNewChat={activeSessionId !== undefined}
+          onToggleClosingSoon={() => setShowClosingSoon((prev) => !prev)}
+        />
+      ) : null}
+
+      {showClosingSoon ? (
+        <ClosingSoonDrawer
+          data={closingSoonData}
+          error={closingSoonError}
+          onAskInChat={() =>
+            void sendQuickPrompt(
+              "Check which signed contracts have notice windows closing soon or already missed, and show the next deadlines.",
+            )
+          }
+          onClose={() => setShowClosingSoon(false)}
+        />
       ) : null}
 
       {showConversationLayout ? (
@@ -229,6 +324,31 @@ export function AgentChat({
         {showConversationLayout ? null : (
           <div className="flex flex-col items-center gap-3 text-center">
             <h1 className="font-medium text-5xl tracking-tighter">{AGENT_NAME}</h1>
+            <p className="max-w-md text-muted-foreground text-sm">
+              Plain-English contract review for founders — risks ranked by ₹, notice deadlines, and lawyer escalations.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <Button
+                onClick={() => setShowClosingSoon((prev) => !prev)}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                <CalendarClockIcon className="size-3.5" />
+                Closing soon{alertCount > 0 ? ` (${alertCount})` : ""}
+              </Button>
+              {QUICK_PROMPTS.slice(1).map((item) => (
+                <Button
+                  key={item.label}
+                  onClick={() => void sendQuickPrompt(item.prompt)}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  {item.label}
+                </Button>
+              ))}
+            </div>
           </div>
         )}
         <div className="w-full">{composer}</div>
@@ -286,10 +406,31 @@ function ErrorMessage({ message }: { readonly message: string }) {
   );
 }
 
-function ChatHeader({ canStartNewChat }: { readonly canStartNewChat: boolean }) {
+function ChatHeader({
+  alertCount,
+  canStartNewChat,
+  onToggleClosingSoon,
+}: {
+  readonly alertCount: number;
+  readonly canStartNewChat: boolean;
+  readonly onToggleClosingSoon: () => void;
+}) {
   return (
     <header className="pointer-events-none fixed top-0 right-0 left-0 z-20 h-14">
       <div className="relative mx-auto flex h-full w-full max-w-3xl items-center justify-center bg-background px-24">
+        <Button
+          aria-label="Check closing notice windows"
+          className="pointer-events-auto fixed top-3 left-6"
+          onClick={onToggleClosingSoon}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          <CalendarClockIcon className="size-4" />
+          <span className="hidden font-normal text-sm sm:inline">
+            Closing soon{alertCount > 0 ? ` (${alertCount})` : ""}
+          </span>
+        </Button>
         <span className="truncate text-muted-foreground text-sm">{AGENT_NAME}</span>
         {canStartNewChat ? (
           <Button
@@ -306,6 +447,84 @@ function ChatHeader({ canStartNewChat }: { readonly canStartNewChat: boolean }) 
         ) : null}
       </div>
     </header>
+  );
+}
+
+function ClosingSoonDrawer({
+  data,
+  error,
+  onAskInChat,
+  onClose,
+}: {
+  readonly data?: ClosingSoonResponse;
+  readonly error?: string;
+  readonly onAskInChat: () => void;
+  readonly onClose: () => void;
+}) {
+  return (
+    <div className="fixed inset-x-0 top-14 z-30 mx-auto w-full max-w-3xl px-4 sm:px-6">
+      <div className="rounded-xl border bg-card p-4 text-sm shadow-md">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="font-medium">
+              Notice Windows Closing Soon {data ? `(as of ${data.today})` : ""}
+            </p>
+            <p className="text-muted-foreground text-xs">
+              Checks signed contracts within {data?.windowDays ?? 45} days of deadline.
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Button onClick={onAskInChat} size="sm" type="button" variant="outline">
+              Review in chat
+            </Button>
+            <Button
+              aria-label="Close notice check"
+              onClick={onClose}
+              size="icon-sm"
+              type="button"
+              variant="ghost"
+            >
+              <XIcon className="size-4" />
+            </Button>
+          </div>
+        </div>
+
+        {error ? (
+          <p className="mt-2 text-destructive text-xs">{error}</p>
+        ) : !data ? (
+          <p className="mt-2 text-muted-foreground text-xs">Loading notice windows…</p>
+        ) : (
+          <div className="mt-3 space-y-2 text-xs">
+            {data.closingSoon.map((item) => (
+              <div className="rounded-md border border-amber-500/40 bg-amber-500/5 px-2.5 py-2" key={item.id}>
+                <span className="font-medium">{item.name}</span> — notice due{" "}
+                <span className="font-medium">{item.lastNoticeDate}</span> ({item.daysUntilDeadline}d left)
+              </div>
+            ))}
+            {data.missed.map((item) => (
+              <div className="rounded-md border border-destructive/40 bg-destructive/5 px-2.5 py-2" key={item.id}>
+                <span className="font-medium">{item.name}</span> — deadline{" "}
+                <span className="font-medium">{item.lastNoticeDate}</span> missed ({item.daysPastDeadline}d ago).
+                {item.nextTermLastNoticeDate
+                  ? ` Next term notice: ${item.nextTermLastNoticeDate}.`
+                  : ""}
+              </div>
+            ))}
+            {data.openLater.map((item) => (
+              <div className="rounded-md border px-2.5 py-2" key={item.id}>
+                <span className="font-medium">{item.name}</span> — notice due{" "}
+                {item.lastNoticeDate} ({item.daysUntilDeadline}d left)
+              </div>
+            ))}
+            {data.missingDates.length > 0 ? (
+              <p className="text-muted-foreground">
+                Missing dates ({data.missingDates.map((d) => d.name).join(", ")}): ask Aditi for start dates & notice periods.
+              </p>
+            ) : null}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
