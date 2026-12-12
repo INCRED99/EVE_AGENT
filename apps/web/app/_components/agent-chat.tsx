@@ -298,7 +298,7 @@ export function AgentChat({
         : "The model is temporarily unavailable. Please try again."
       : failed?.message;
   const errorMessage = cancellationError ?? agent.error?.message ?? turnFailure;
-  const hasConversationContent = sessionless || !isEmpty || errorMessage !== undefined;
+  const hasConversationContent = !isEmpty || errorMessage !== undefined;
   const showConversationLayout = isResuming || hasConversationContent;
   const activeSessionId = sessionId ?? agent.session?.sessionId;
   const sessionEnded =
@@ -1117,7 +1117,7 @@ function ChatHeader({
             <Button
               aria-label="Start a new review"
               className="rounded-xl"
-              onClick={() => window.location.assign("/s")}
+              onClick={() => window.location.assign("/")}
               size="sm"
               type="button"
               variant="ghost"
