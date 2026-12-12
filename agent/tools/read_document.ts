@@ -73,7 +73,7 @@ type ReadDocumentOutput = {
 
 export default defineTool({
   description:
-    "Read and extract text from uploaded or workspace contract files (.pdf, .docx, .eml, .txt/.md) and inspect contract photos or scanned PDFs with vision.",
+    "Read and extract text from an uploaded or workspace contract file (.pdf, .docx, .eml, .txt/.md) or inspect an attached photo/scan. ONLY call this when an `Attached file <path>` notice or an explicit file path is provided—never invent a filename or call this on pasted text.",
   inputSchema: z.object({
     path: z
       .string()

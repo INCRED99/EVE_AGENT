@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getClosingSoonReport } from "../../../../agent/lib/contracts";
+import { getClosingSoonReport } from "../../../../../agent/lib/contracts";
 
 export const dynamic = "force-dynamic";
 

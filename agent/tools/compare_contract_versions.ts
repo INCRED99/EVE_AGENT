@@ -1,7 +1,7 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import payeaseV1 from "../data/payease-v1.txt?raw";
-import payeaseV2 from "../data/payease-v2.txt?raw";
+import payeaseV1 from "../../data/payease-v1.txt?raw";
+import payeaseV2 from "../../data/payease-v2.txt?raw";
 
 type ClauseEntry = {
   heading: string;
@@ -52,8 +52,8 @@ export default defineTool({
     if (preset === "payease" && (!oldText || !newText)) {
       return {
         pair: "PayEase v1 (initial draft) vs PayEase v2 (revised draft, fictional pair)",
-        oldSource: "agent/data/payease-v1.txt",
-        newSource: "agent/data/payease-v2.txt",
+        oldSource: "data/payease-v1.txt",
+        newSource: "data/payease-v2.txt",
         fixed: [
           {
             clause: "Clause 7 (Settlement Hold)",

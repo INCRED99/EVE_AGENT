@@ -1,5 +1,5 @@
-import contractsJson from "../data/contracts.json" with { type: "json" };
-import { computeTermWindow, diffDays, getTodayIst, type TermWindow } from "./dates.js";
+import contractsJson from "../../data/contracts.json" with { type: "json" };
+import { computeTermWindow, diffDays, getTodayIst, type TermWindow } from "./dates";
 
 export type SeededContract = {
   id: string;

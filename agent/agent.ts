@@ -193,6 +193,7 @@ function createFallbackModel(candidates: ModelCandidate[]): EveLanguageModel & L
 }
 
 export default defineAgent({
+  defaultTools: false,
   model: createFallbackModel(CANDIDATES),
   modelContextWindowTokens: 128_000,
   reasoning: "high",
