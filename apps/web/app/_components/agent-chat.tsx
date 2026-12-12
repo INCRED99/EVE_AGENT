@@ -21,10 +21,14 @@ import {
   FileDiffIcon,
   FileSearchIcon,
   GhostIcon,
+  MoonIcon,
+  PanelLeftIcon,
   PlusIcon,
   ScaleIcon,
   ShieldAlertIcon,
+  SparklesIcon,
   SquareIcon,
+  SunIcon,
   XIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -214,7 +218,20 @@ export function AgentChat({
   const [closingSoonData, setClosingSoonData] = useState<ClosingSoonResponse>();
   const [closingSoonError, setClosingSoonError] = useState<string>();
   const [portfolioFilter, setPortfolioFilter] = useState<PortfolioFilter>("all");
+  const [selectedContractId, setSelectedContractId] = useState<string | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isDark, setIsDark] = useState(true);
   const hasSubmittedMessage = useRef(false);
+
+  const toggleTheme = useCallback(() => {
+    setIsDark((prev) => {
+      const next = !prev;
+      const root = document.documentElement;
+      root.classList.toggle("dark", next);
+      root.classList.toggle("light", !next);
+      return next;
+    });
+  }, []);
 
   const loadClosingSoon = useCallback((todayOverride?: string) => {
     const query = todayOverride ? `?today=${encodeURIComponent(todayOverride)}` : "";
@@ -349,11 +366,15 @@ export function AgentChat({
 
   const portfolio = closingSoonData?.portfolio ?? [];
   const lawyerCount = portfolio.filter((item) => item.lawyerNeeded).length;
+  const signedCount = portfolio.filter((item) => item.status === "signed").length;
+  const toSignCount = portfolio.filter((item) => item.status === "to_sign").length;
+  const disputedCount = portfolio.filter((item) => item.status === "signed_disputed").length;
   const totalExposureInr = portfolio.reduce(
     (sum, item) =>
       sum + (item.disputedAmountInr ?? item.liabilityCapInr ?? item.annualFeeInr ?? 0),
     0,
   );
+  const selectedContract = portfolio.find((item) => item.id === selectedContractId) ?? null;
   const filteredPortfolio = portfolio.filter((item) => {
     if (portfolioFilter === "all") return true;
     if (portfolioFilter === "signed") return item.status !== "to_sign";
@@ -362,15 +383,15 @@ export function AgentChat({
   });
 
   const composer = (
-    <div className="space-y-2">
+    <div className="space-y-1.5">
       <PromptInput
-        className="rounded-2xl border-border/80 bg-card/95 shadow-lg shadow-black/[0.04] ring-1 ring-black/[0.04] backdrop-blur-xl transition-shadow focus-within:shadow-xl focus-within:ring-ring/30 dark:shadow-black/30 dark:ring-white/[0.06]"
+        className="rounded-2xl border-border/80 bg-card/95 shadow-lg shadow-black/[0.06] ring-1 ring-black/[0.04] backdrop-blur-xl transition-shadow focus-within:shadow-xl focus-within:ring-ring/40 dark:shadow-black/40 dark:ring-white/[0.08]"
         multiple
         onSubmit={handleSubmit}
       >
         <PromptInputAttachments />
         <PromptInputTextarea
-          className="min-h-16 pr-22 text-base md:text-sm"
+          className="min-h-14 pr-22 text-base md:text-sm"
           disabled={isResuming}
           onChange={(event) => setHasInputText(event.currentTarget.value.trim().length > 0)}
           placeholder="Paste a clause, ask about a contract, or attach a PDF / DOCX / EML / photo…"
@@ -390,12 +411,16 @@ export function AgentChat({
   );
 
   return (
-    <main className="bg-desk-atmosphere flex min-h-dvh flex-col bg-background text-foreground">
+    <main className="bg-desk-atmosphere flex h-dvh flex-col overflow-hidden bg-background text-foreground">
       <ChatHeader
         alertCount={alertCount}
         canStartNewChat={showConversationLayout && activeSessionId !== undefined}
+        isDark={isDark}
         onToggleClosingSoon={() => setShowClosingSoon((prev) => !prev)}
+        onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
+        onToggleTheme={toggleTheme}
         radarOpen={showClosingSoon}
+        showSidebarToggle={!showConversationLayout}
       />
 
       {showClosingSoon ? (
@@ -458,278 +483,505 @@ export function AgentChat({
           </div>
         </>
       ) : (
-        <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-7 px-4 pt-20 pb-44 sm:px-6">
-          {/* Hero section */}
-          <section className="relative overflow-hidden rounded-3xl border border-border/80 bg-card/90 p-5 shadow-sm ring-1 ring-black/[0.03] backdrop-blur-sm sm:p-8 dark:ring-white/[0.05]">
-            <div className="bg-ledger-dots pointer-events-none absolute inset-0 opacity-55 [mask-image:radial-gradient(ellipse_at_top_right,black,transparent_75%)]" />
-            <div className="relative flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-              <div className="space-y-3">
-                <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/25 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-900 dark:text-amber-200">
-                  <FileSearchIcon className="size-3.5 text-amber-600 dark:text-amber-400" />
-                  <span>Founder Contract Desk · Phone-Ready Review</span>
-                </div>
-                <h1 className="font-serif text-3xl leading-[1.08] tracking-tight text-foreground sm:text-4xl lg:text-[2.65rem]">
-                  Know what you&apos;re signing{" "}
-                  <span className="italic text-muted-foreground">before it locks you in.</span>
-                </h1>
-                <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
-                  Built for Aditi&apos;s edtech team: risks ranked by{" "}
-                  <span className="font-medium text-foreground">₹ exposure</span>, exact clause
-                  &amp; page quotes, notice-window alerts, and clear{" "}
-                  <span className="font-medium text-foreground">&ldquo;Get a lawyer&rdquo;</span>{" "}
-                  calls.
+        <div className="flex min-h-0 flex-1 pt-14">
+          {/* Mobile sidebar backdrop */}
+          {sidebarOpen ? (
+            <div
+              aria-hidden="true"
+              className="fixed inset-0 top-14 z-20 bg-black/50 backdrop-blur-xs lg:hidden"
+              onClick={() => setSidebarOpen(false)}
+            />
+          ) : null}
+
+          {/* Left Contract Portfolio Sidebar */}
+          <aside
+            className={cn(
+              "fixed inset-y-0 top-14 left-0 z-20 flex w-80 flex-col border-r border-border/70 bg-card/85 backdrop-blur-xl transition-transform duration-200 lg:static lg:translate-x-0 lg:bg-card/40",
+              sidebarOpen ? "translate-x-0" : "-translate-x-full",
+            )}
+          >
+            <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
+              <div>
+                <p className="text-xs font-semibold tracking-wide uppercase text-muted-foreground">
+                  Contract Vault
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {portfolio.length} active records
                 </p>
               </div>
-
-              {alertCount > 0 ? (
-                <button
-                  className="group flex shrink-0 items-center gap-3 self-start rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-left shadow-xs transition hover:border-amber-500/60 hover:bg-amber-500/15"
-                  onClick={() => setShowClosingSoon(true)}
-                  type="button"
-                >
-                  <span className="relative flex size-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300">
-                    <AlertTriangleIcon className="size-4" />
-                    <span className="absolute -top-0.5 -right-0.5 flex size-2.5">
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-500 opacity-75" />
-                      <span className="relative inline-flex size-2.5 rounded-full bg-amber-500" />
-                    </span>
-                  </span>
-                  <div>
-                    <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
-                      {alertCount} notice alert{alertCount === 1 ? "" : "s"}
-                    </p>
-                    <p className="text-[11px] font-medium text-amber-700/90 transition group-hover:translate-x-0.5 dark:text-amber-300/80">
-                      Open Notice Radar →
-                    </p>
-                  </div>
-                </button>
-              ) : null}
+              <Button
+                aria-label="Close sidebar"
+                className="lg:hidden"
+                onClick={() => setSidebarOpen(false)}
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <XIcon className="size-4" />
+              </Button>
             </div>
 
-            {/* Live Desk Snapshot */}
-            <div className="relative mt-6 grid grid-cols-2 gap-2.5 rounded-2xl border border-border/70 bg-background/70 p-3 sm:grid-cols-4 sm:gap-3 sm:p-3.5">
-              <div className="px-1.5">
-                <p className="text-[11px] font-medium text-muted-foreground">Contracts</p>
-                <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-foreground">
-                  {closingSoonData ? portfolio.length : "—"}
-                </p>
-              </div>
-              <div className="border-l border-border/60 pl-3">
-                <p className="text-[11px] font-medium text-muted-foreground">Exposure Tracked</p>
-                <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-foreground">
+            {/* Risk Breakdown Bar */}
+            <div className="border-b border-border/60 px-4 py-3">
+              <div className="flex items-center justify-between text-[11px] font-medium">
+                <span className="text-muted-foreground">Portfolio Health</span>
+                <span className="font-mono text-foreground tabular-nums">
                   {closingSoonData ? formatCompactInr(totalExposureInr) : "—"}
-                </p>
+                </span>
               </div>
-              <div className="sm:border-l sm:border-border/60 sm:pl-3 px-1.5">
-                <p className="text-[11px] font-medium text-muted-foreground">Notice Alerts</p>
-                <p
-                  className={cn(
-                    "mt-0.5 font-mono text-lg font-semibold tabular-nums",
-                    alertCount > 0 ? "text-amber-600 dark:text-amber-400" : "text-foreground",
-                  )}
-                >
-                  {closingSoonData ? alertCount : "—"}
-                </p>
+              <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-muted">
+                {portfolio.length > 0 ? (
+                  <>
+                    <div
+                      className="bg-emerald-500 transition-all"
+                      style={{ width: `${(signedCount / portfolio.length) * 100}%` }}
+                      title={`Signed: ${signedCount}`}
+                    />
+                    <div
+                      className="bg-amber-500 transition-all"
+                      style={{ width: `${(toSignCount / portfolio.length) * 100}%` }}
+                      title={`To Sign: ${toSignCount}`}
+                    />
+                    <div
+                      className="bg-destructive transition-all"
+                      style={{ width: `${(disputedCount / portfolio.length) * 100}%` }}
+                      title={`Disputed: ${disputedCount}`}
+                    />
+                  </>
+                ) : null}
               </div>
-              <div className="border-l border-border/60 pl-3">
-                <p className="text-[11px] font-medium text-muted-foreground">Lawyer Triggers</p>
-                <p
-                  className={cn(
-                    "mt-0.5 font-mono text-lg font-semibold tabular-nums",
-                    lawyerCount > 0 ? "text-destructive" : "text-foreground",
-                  )}
-                >
-                  {closingSoonData ? lawyerCount : "—"}
-                </p>
+              <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground">
+                <span className="inline-flex items-center gap-1">
+                  <span className="size-1.5 rounded-full bg-emerald-500" />
+                  Signed ({signedCount})
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="size-1.5 rounded-full bg-amber-500" />
+                  To sign ({toSignCount})
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="size-1.5 rounded-full bg-destructive" />
+                  Disputed ({disputedCount})
+                </span>
               </div>
             </div>
 
-            {/* 4 workflow cards */}
-            <div className="relative mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {WORKFLOW_CARDS.map((card) => {
-                const Icon = card.icon;
+            {/* Sidebar Contract List */}
+            <div className="flex-1 space-y-1 overflow-y-auto p-2.5">
+              {portfolio.map((item) => {
+                const exposure = exposureBadgeFor(item);
+                const isSelected = selectedContractId === item.id;
                 return (
                   <button
                     className={cn(
-                      "group flex items-start gap-3.5 rounded-2xl border border-border/80 bg-background/75 p-4 text-left shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:bg-card hover:shadow-md",
-                      card.hoverClass,
+                      "group flex w-full flex-col gap-1 rounded-xl border px-3 py-2.5 text-left transition",
+                      isSelected
+                        ? "border-primary/50 bg-primary/10 shadow-xs"
+                        : "border-transparent hover:border-border/70 hover:bg-accent/60",
                     )}
-                    key={card.id}
-                    onClick={() => void sendQuickPrompt(card.prompt)}
+                    key={item.id}
+                    onClick={() => {
+                      setSelectedContractId((prev) => (prev === item.id ? null : item.id));
+                      setSidebarOpen(false);
+                    }}
                     type="button"
                   >
-                    <div
-                      className={cn(
-                        "mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border shadow-2xs transition-transform duration-200 group-hover:scale-105",
-                        card.iconClass,
-                      )}
-                    >
-                      <Icon className="size-4" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-foreground">{card.title}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex min-w-0 items-center gap-2">
                         <span
                           className={cn(
-                            "rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                            card.badgeClass,
+                            "size-2 shrink-0 rounded-full",
+                            item.status === "signed_disputed"
+                              ? "bg-destructive"
+                              : item.status === "to_sign"
+                                ? "bg-amber-500"
+                                : "bg-emerald-500",
                           )}
-                        >
-                          {card.badge}
+                        />
+                        <span className="truncate text-xs font-semibold text-foreground">
+                          {item.name}
                         </span>
-                      </div>
-                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                        {card.subtitle}
-                      </p>
+                      </span>
+                      {item.lawyerNeeded ? (
+                        <ShieldAlertIcon className="size-3.5 shrink-0 text-destructive" />
+                      ) : null}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pl-4 text-[10px] text-muted-foreground">
+                      <span className="truncate">{item.category}</span>
+                      {exposure ? (
+                        <span className="shrink-0 font-mono font-medium text-foreground/85 tabular-nums">
+                          {exposure}
+                        </span>
+                      ) : null}
                     </div>
                   </button>
                 );
               })}
             </div>
-          </section>
+          </aside>
 
-          {/* Contract Inbox / Seeded Portfolio */}
-          <section className="space-y-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold tracking-tight">
-                  Seeded Contracts &amp; Inbox{" "}
-                  <span className="font-mono text-sm font-normal text-muted-foreground">
-                    ({portfolio.length})
-                  </span>
-                </h2>
-                <p className="text-xs text-muted-foreground">
-                  Tap any contract to review clauses, money at stake, or lawyer escalation.
-                </p>
-              </div>
-              <div className="inline-flex flex-wrap gap-1 rounded-full border border-border/80 bg-card/80 p-1 shadow-2xs">
-                {(
-                  [
-                    { key: "all", label: `All (${portfolio.length})` },
-                    {
-                      key: "signed",
-                      label: `Signed (${portfolio.filter((c) => c.status !== "to_sign").length})`,
-                    },
-                    {
-                      key: "to_sign",
-                      label: `To Sign (${portfolio.filter((c) => c.status === "to_sign").length})`,
-                    },
-                    {
-                      key: "lawyer",
-                      label: `Lawyer (${portfolio.filter((c) => c.lawyerNeeded).length})`,
-                    },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    className={cn(
-                      "rounded-full px-3 py-1 text-xs font-medium transition",
-                      portfolioFilter === tab.key
-                        ? "bg-primary text-primary-foreground shadow-2xs"
-                        : "text-muted-foreground hover:bg-accent/70 hover:text-foreground",
-                    )}
-                    key={tab.key}
-                    onClick={() => setPortfolioFilter(tab.key)}
-                    type="button"
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {closingSoonError ? (
-              <p className="rounded-xl border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-xs text-destructive">
-                {closingSoonError}
-              </p>
-            ) : !closingSoonData ? (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {Array.from({ length: 4 }).map((_, idx) => (
-                  <div
-                    className="h-28 animate-pulse rounded-2xl border bg-card/70"
-                    key={idx}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {filteredPortfolio.map((item) => {
-                  const exposure = exposureBadgeFor(item);
-                  return (
-                    <button
-                      className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border/80 bg-card/95 p-4 pl-5 text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/25 hover:shadow-md"
-                      key={item.id}
-                      onClick={() => void sendQuickPrompt(buildContractPrompt(item))}
-                      type="button"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          "absolute top-3 bottom-3 left-0 w-1 rounded-r-full transition-all group-hover:top-2 group-hover:bottom-2",
-                          item.status === "signed_disputed"
-                            ? "bg-destructive"
-                            : item.status === "to_sign"
-                              ? "bg-amber-500"
-                              : "bg-emerald-500",
-                        )}
-                      />
-
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <span className="text-sm font-semibold tracking-tight text-foreground">
-                            {item.name}
+          {/* Main Command Stage + Docked Composer */}
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            <div className="flex-1 overflow-y-auto">
+              <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 sm:px-8">
+                {/* Interactive Contract Inspector */}
+                {selectedContract ? (
+                  <section className="rounded-2xl border border-primary/40 bg-card/95 p-5 shadow-lg ring-1 ring-primary/15 backdrop-blur-md">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[10px] font-semibold tracking-wider uppercase text-primary">
+                            Contract Inspector
                           </span>
-                          <div className="flex items-center gap-1">
-                            <span
-                              className={cn(
-                                "rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                                item.status === "signed_disputed"
-                                  ? "bg-destructive/12 text-destructive"
-                                  : item.status === "to_sign"
-                                    ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
-                                    : "bg-emerald-500/12 text-emerald-800 dark:text-emerald-300",
-                              )}
-                            >
-                              {statusPillLabel(item.status)}
-                            </span>
-                            {item.lawyerNeeded ? (
-                              <span className="inline-flex items-center gap-0.5 rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive">
-                                <ShieldAlertIcon className="size-2.5" />
-                                Lawyer
-                              </span>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                          <span className="font-medium text-muted-foreground">{item.category}</span>
-                          {exposure ? (
-                            <span className="rounded-md border border-border/70 bg-secondary/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-foreground tabular-nums">
-                              {exposure}
+                          <span className="rounded-full border border-border/70 bg-secondary/70 px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
+                            {selectedContract.clauseRef}
+                          </span>
+                          {exposureBadgeFor(selectedContract) ? (
+                            <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                              {exposureBadgeFor(selectedContract)}
                             </span>
                           ) : null}
                         </div>
-
-                        <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                          {item.lawyerTriggerSummary ?? item.notes}
+                        <h2 className="font-serif text-2xl tracking-tight text-foreground">
+                          {selectedContract.name}
+                        </h2>
+                        <p className="text-xs text-muted-foreground">
+                          Vendor: <span className="font-medium text-foreground">{selectedContract.vendor}</span> · {selectedContract.category}
                         </p>
                       </div>
+                      <Button
+                        aria-label="Close inspector"
+                        onClick={() => setSelectedContractId(null)}
+                        size="icon-sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <XIcon className="size-4" />
+                      </Button>
+                    </div>
 
-                      <div className="mt-3 flex items-center justify-between border-t border-border/60 pt-2.5 text-[11px] font-medium text-muted-foreground transition-colors group-hover:text-foreground">
-                        <span className="truncate font-mono text-[10px]">{item.clauseRef}</span>
-                        <span className="inline-flex shrink-0 items-center gap-1 font-semibold">
-                          Review{" "}
-                          <ArrowRightIcon className="size-3 transition-transform duration-200 group-hover:translate-x-0.5" />
-                        </span>
+                    <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+                      {selectedContract.notes}
+                    </p>
+
+                    {selectedContract.lawyerTriggerSummary ? (
+                      <div className="mt-3 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                        <ShieldAlertIcon className="mt-0.5 size-4 shrink-0" />
+                        <span>{selectedContract.lawyerTriggerSummary}</span>
                       </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+                    ) : null}
 
-          <div className="fixed bottom-0 left-1/2 z-20 w-full max-w-3xl -translate-x-1/2 bg-gradient-to-t from-background via-background/95 to-transparent px-4 pt-6 pb-4 sm:px-6">
-            {composer}
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
+                      <Button
+                        className="rounded-xl"
+                        onClick={() => void sendQuickPrompt(buildContractPrompt(selectedContract))}
+                        size="sm"
+                        type="button"
+                      >
+                        <SparklesIcon className="size-3.5" />
+                        Run AI Clause Review
+                        <ArrowRightIcon className="size-3.5" />
+                      </Button>
+                      <Button
+                        className="rounded-xl"
+                        onClick={() => setSelectedContractId(null)}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                      >
+                        Dismiss
+                      </Button>
+                    </div>
+                  </section>
+                ) : null}
+
+                {/* Hero section */}
+                <section className="relative overflow-hidden rounded-3xl border border-border/80 bg-card/90 p-5 shadow-md ring-1 ring-black/[0.03] backdrop-blur-sm sm:p-7 dark:ring-white/[0.06]">
+                  <div className="bg-ledger-dots pointer-events-none absolute inset-0 opacity-60 [mask-image:radial-gradient(ellipse_at_top_right,black,transparent_75%)]" />
+                  <div className="relative flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="space-y-3">
+                      <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/12 px-3 py-1 text-xs font-medium text-amber-800 dark:text-amber-200">
+                        <FileSearchIcon className="size-3.5 text-amber-600 dark:text-amber-400" />
+                        <span>Founder Contract Desk · Executive Command</span>
+                      </div>
+                      <h1 className="font-serif text-3xl leading-[1.06] tracking-tight text-foreground sm:text-4xl lg:text-[2.75rem]">
+                        Know what you&apos;re signing{" "}
+                        <span className="italic text-primary">before it locks you in.</span>
+                      </h1>
+                      <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
+                        Built for Aditi&apos;s edtech team: risks ranked by{" "}
+                        <span className="font-medium text-foreground">₹ exposure</span>, exact
+                        clause &amp; page quotes, notice-window alerts, and clear{" "}
+                        <span className="font-medium text-foreground">
+                          &ldquo;Get a lawyer&rdquo;
+                        </span>{" "}
+                        calls.
+                      </p>
+                    </div>
+
+                    {alertCount > 0 ? (
+                      <button
+                        className="group flex shrink-0 items-center gap-3 self-start rounded-2xl border border-amber-500/40 bg-amber-500/12 px-4 py-3 text-left shadow-xs transition hover:border-amber-500/60 hover:bg-amber-500/18"
+                        onClick={() => setShowClosingSoon(true)}
+                        type="button"
+                      >
+                        <span className="relative flex size-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300">
+                          <AlertTriangleIcon className="size-4" />
+                          <span className="absolute -top-0.5 -right-0.5 flex size-2.5">
+                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-500 opacity-75" />
+                            <span className="relative inline-flex size-2.5 rounded-full bg-amber-500" />
+                          </span>
+                        </span>
+                        <div>
+                          <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
+                            {alertCount} notice alert{alertCount === 1 ? "" : "s"}
+                          </p>
+                          <p className="text-[11px] font-medium text-amber-700/90 transition group-hover:translate-x-0.5 dark:text-amber-300/80">
+                            Open Notice Radar →
+                          </p>
+                        </div>
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {/* Live Desk Snapshot */}
+                  <div className="relative mt-6 grid grid-cols-2 gap-2.5 rounded-2xl border border-border/70 bg-background/60 p-3 sm:grid-cols-4 sm:gap-3 sm:p-3.5">
+                    <div className="px-1.5">
+                      <p className="text-[11px] font-medium text-muted-foreground">Contracts</p>
+                      <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-foreground">
+                        {closingSoonData ? portfolio.length : "—"}
+                      </p>
+                    </div>
+                    <div className="border-l border-border/60 pl-3">
+                      <p className="text-[11px] font-medium text-muted-foreground">
+                        Exposure Tracked
+                      </p>
+                      <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-foreground">
+                        {closingSoonData ? formatCompactInr(totalExposureInr) : "—"}
+                      </p>
+                    </div>
+                    <div className="px-1.5 sm:border-l sm:border-border/60 sm:pl-3">
+                      <p className="text-[11px] font-medium text-muted-foreground">Notice Alerts</p>
+                      <p
+                        className={cn(
+                          "mt-0.5 font-mono text-lg font-semibold tabular-nums",
+                          alertCount > 0 ? "text-amber-500" : "text-foreground",
+                        )}
+                      >
+                        {closingSoonData ? alertCount : "—"}
+                      </p>
+                    </div>
+                    <div className="border-l border-border/60 pl-3">
+                      <p className="text-[11px] font-medium text-muted-foreground">
+                        Lawyer Triggers
+                      </p>
+                      <p
+                        className={cn(
+                          "mt-0.5 font-mono text-lg font-semibold tabular-nums",
+                          lawyerCount > 0 ? "text-destructive" : "text-foreground",
+                        )}
+                      >
+                        {closingSoonData ? lawyerCount : "—"}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* 4 workflow cards */}
+                  <div className="relative mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {WORKFLOW_CARDS.map((card) => {
+                      const Icon = card.icon;
+                      return (
+                        <button
+                          className={cn(
+                            "group flex items-start gap-3.5 rounded-2xl border border-border/80 bg-background/70 p-4 text-left shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:bg-card hover:shadow-md",
+                            card.hoverClass,
+                          )}
+                          key={card.id}
+                          onClick={() => void sendQuickPrompt(card.prompt)}
+                          type="button"
+                        >
+                          <div
+                            className={cn(
+                              "mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border shadow-2xs transition-transform duration-200 group-hover:scale-105",
+                              card.iconClass,
+                            )}
+                          >
+                            <Icon className="size-4" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-semibold text-foreground">
+                                {card.title}
+                              </span>
+                              <span
+                                className={cn(
+                                  "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                                  card.badgeClass,
+                                )}
+                              >
+                                {card.badge}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                              {card.subtitle}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* Contract Inbox / Seeded Portfolio */}
+                <section className="space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-semibold tracking-tight">
+                        Seeded Contracts &amp; Inbox{" "}
+                        <span className="font-mono text-sm font-normal text-muted-foreground">
+                          ({portfolio.length})
+                        </span>
+                      </h2>
+                      <p className="text-xs text-muted-foreground">
+                        Click any contract to inspect details or launch an AI clause review.
+                      </p>
+                    </div>
+                    <div className="inline-flex flex-wrap gap-1 rounded-full border border-border/80 bg-card/80 p-1 shadow-2xs">
+                      {(
+                        [
+                          { key: "all", label: `All (${portfolio.length})` },
+                          {
+                            key: "signed",
+                            label: `Signed (${portfolio.filter((c) => c.status !== "to_sign").length})`,
+                          },
+                          {
+                            key: "to_sign",
+                            label: `To Sign (${portfolio.filter((c) => c.status === "to_sign").length})`,
+                          },
+                          {
+                            key: "lawyer",
+                            label: `Lawyer (${portfolio.filter((c) => c.lawyerNeeded).length})`,
+                          },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          className={cn(
+                            "rounded-full px-3 py-1 text-xs font-medium transition",
+                            portfolioFilter === tab.key
+                              ? "bg-primary text-primary-foreground shadow-2xs"
+                              : "text-muted-foreground hover:bg-accent/70 hover:text-foreground",
+                          )}
+                          key={tab.key}
+                          onClick={() => setPortfolioFilter(tab.key)}
+                          type="button"
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {closingSoonError ? (
+                    <p className="rounded-xl border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-xs text-destructive">
+                      {closingSoonError}
+                    </p>
+                  ) : !closingSoonData ? (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {Array.from({ length: 4 }).map((_, idx) => (
+                        <div
+                          className="h-28 animate-pulse rounded-2xl border bg-card/70"
+                          key={idx}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {filteredPortfolio.map((item) => {
+                        const exposure = exposureBadgeFor(item);
+                        return (
+                          <button
+                            className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border/80 bg-card/90 p-4 pl-5 text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/25 hover:shadow-md"
+                            key={item.id}
+                            onClick={() => void sendQuickPrompt(buildContractPrompt(item))}
+                            type="button"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                "absolute top-3 bottom-3 left-0 w-1 rounded-r-full transition-all group-hover:top-2 group-hover:bottom-2",
+                                item.status === "signed_disputed"
+                                  ? "bg-destructive"
+                                  : item.status === "to_sign"
+                                    ? "bg-amber-500"
+                                    : "bg-emerald-500",
+                              )}
+                            />
+
+                            <div className="space-y-2">
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <span className="text-sm font-semibold tracking-tight text-foreground">
+                                  {item.name}
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  <span
+                                    className={cn(
+                                      "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                                      item.status === "signed_disputed"
+                                        ? "bg-destructive/12 text-destructive"
+                                        : item.status === "to_sign"
+                                          ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                                          : "bg-emerald-500/12 text-emerald-800 dark:text-emerald-300",
+                                    )}
+                                  >
+                                    {statusPillLabel(item.status)}
+                                  </span>
+                                  {item.lawyerNeeded ? (
+                                    <span className="inline-flex items-center gap-0.5 rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive">
+                                      <ShieldAlertIcon className="size-2.5" />
+                                      Lawyer
+                                    </span>
+                                  ) : null}
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                <span className="font-medium text-muted-foreground">
+                                  {item.category}
+                                </span>
+                                {exposure ? (
+                                  <span className="rounded-md border border-border/70 bg-secondary/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-foreground tabular-nums">
+                                    {exposure}
+                                  </span>
+                                ) : null}
+                              </div>
+
+                              <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                                {item.lawyerTriggerSummary ?? item.notes}
+                              </p>
+                            </div>
+
+                            <div className="mt-3 flex items-center justify-between border-t border-border/60 pt-2.5 text-[11px] font-medium text-muted-foreground transition-colors group-hover:text-foreground">
+                              <span className="truncate font-mono text-[10px]">
+                                {item.clauseRef}
+                              </span>
+                              <span className="inline-flex shrink-0 items-center gap-1 font-semibold">
+                                Review{" "}
+                                <ArrowRightIcon className="size-3 transition-transform duration-200 group-hover:translate-x-0.5" />
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              </div>
+            </div>
+
+            {/* Docked Glass Composer Footer */}
+            <div className="shrink-0 border-t border-border/60 bg-background/80 px-4 py-3 backdrop-blur-xl sm:px-8">
+              <div className="mx-auto w-full max-w-4xl">{composer}</div>
+            </div>
           </div>
         </div>
       )}
@@ -789,18 +1041,38 @@ function ErrorMessage({ message }: { readonly message: string }) {
 function ChatHeader({
   alertCount,
   canStartNewChat,
+  isDark,
   onToggleClosingSoon,
+  onToggleSidebar,
+  onToggleTheme,
   radarOpen,
+  showSidebarToggle,
 }: {
   readonly alertCount: number;
   readonly canStartNewChat: boolean;
+  readonly isDark: boolean;
   readonly onToggleClosingSoon: () => void;
+  readonly onToggleSidebar: () => void;
+  readonly onToggleTheme: () => void;
   readonly radarOpen: boolean;
+  readonly showSidebarToggle: boolean;
 }) {
   return (
     <header className="fixed top-0 right-0 left-0 z-30 h-14 border-b border-border/70 bg-background/80 backdrop-blur-xl">
-      <div className="mx-auto flex h-full w-full max-w-4xl items-center justify-between gap-2 px-4 sm:px-6">
+      <div className="flex h-full w-full items-center justify-between gap-2 px-4 sm:px-6">
         <div className="flex items-center gap-2.5">
+          {showSidebarToggle ? (
+            <Button
+              aria-label="Toggle contract vault sidebar"
+              className="rounded-xl lg:hidden"
+              onClick={onToggleSidebar}
+              size="icon-sm"
+              type="button"
+              variant="ghost"
+            >
+              <PanelLeftIcon className="size-4" />
+            </Button>
+          ) : null}
           <div className="flex size-8 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs ring-1 ring-amber-500/25">
             <ScaleIcon className="size-4" />
           </div>
@@ -814,6 +1086,17 @@ function ChatHeader({
         </div>
 
         <div className="flex items-center gap-1.5">
+          <Button
+            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            className="rounded-xl"
+            onClick={onToggleTheme}
+            size="icon-sm"
+            title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            type="button"
+            variant="ghost"
+          >
+            {isDark ? <SunIcon className="size-4" /> : <MoonIcon className="size-4" />}
+          </Button>
           <Button
             aria-label="Toggle Notice Radar"
             className="rounded-xl"
