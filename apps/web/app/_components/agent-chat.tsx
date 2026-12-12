@@ -103,6 +103,11 @@ const WORKFLOW_CARDS = [
     subtitle: "Ask \"Still using this?\" before auto-renewal locks in ₹2.4L.",
     icon: GhostIcon,
     badge: "Notice check",
+    iconClass:
+      "border-amber-500/30 bg-amber-500/12 text-amber-700 dark:text-amber-300",
+    badgeClass:
+      "bg-amber-500/12 text-amber-800 dark:text-amber-300",
+    hoverClass: "hover:border-amber-500/40",
     prompt:
       "Assume today is 2026-10-07. Run a ghost subscription check across our active tools and ask if we are still using any that renew soon.",
   },
@@ -112,6 +117,11 @@ const WORKFLOW_CARDS = [
     subtitle: "Diff v1 vs v2 to reveal Fixed, Ignored & Quietly Changed clauses.",
     icon: FileDiffIcon,
     badge: "Old vs Revised",
+    iconClass:
+      "border-indigo-500/30 bg-indigo-500/12 text-indigo-700 dark:text-indigo-300",
+    badgeClass:
+      "bg-indigo-500/12 text-indigo-800 dark:text-indigo-300",
+    hoverClass: "hover:border-indigo-500/40",
     prompt: "Run a Trap Check comparing PayEase v1 and PayEase v2.",
   },
   {
@@ -120,6 +130,11 @@ const WORKFLOW_CARDS = [
     subtitle: "Last notice date, money payable/lost, data & IP, and unknowns.",
     icon: ClockIcon,
     badge: "Scenario",
+    iconClass:
+      "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
+    badgeClass:
+      "bg-emerald-500/12 text-emerald-800 dark:text-emerald-300",
+    hoverClass: "hover:border-emerald-500/40",
     prompt: "Assume today is 2026-10-07. What if we shut down CloudLedger CRM in 3 months?",
   },
   {
@@ -128,12 +143,25 @@ const WORKFLOW_CARDS = [
     subtitle: "Clause, page, timeline, ₹ exposure & 3 questions for counsel.",
     icon: ScaleIcon,
     badge: "Escalation",
+    iconClass:
+      "border-rose-500/30 bg-rose-500/12 text-rose-700 dark:text-rose-300",
+    badgeClass:
+      "bg-rose-500/12 text-rose-800 dark:text-rose-300",
+    hoverClass: "hover:border-rose-500/40",
     prompt: "Generate a one-page Lawyer Pack for Codecraft Studio.",
   },
 ] as const;
 
 function formatInr(amount: number): string {
   return `₹${amount.toLocaleString("en-IN")}`;
+}
+
+function formatCompactInr(amount: number): string {
+  if (amount >= 100000) {
+    const lakhs = amount / 100000;
+    return `₹${Number.isInteger(lakhs) ? lakhs : lakhs.toFixed(1)}L`;
+  }
+  return formatInr(amount);
 }
 
 function exposureBadgeFor(item: PortfolioEntry): string | null {
@@ -320,6 +348,12 @@ export function AgentChat({
     (closingSoonData?.closingSoon.length ?? 0) + (closingSoonData?.missed.length ?? 0);
 
   const portfolio = closingSoonData?.portfolio ?? [];
+  const lawyerCount = portfolio.filter((item) => item.lawyerNeeded).length;
+  const totalExposureInr = portfolio.reduce(
+    (sum, item) =>
+      sum + (item.disputedAmountInr ?? item.liabilityCapInr ?? item.annualFeeInr ?? 0),
+    0,
+  );
   const filteredPortfolio = portfolio.filter((item) => {
     if (portfolioFilter === "all") return true;
     if (portfolioFilter === "signed") return item.status !== "to_sign";
@@ -328,9 +362,9 @@ export function AgentChat({
   });
 
   const composer = (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <PromptInput
-        className="rounded-2xl border-border/80 bg-card shadow-md ring-1 ring-black/[0.03] dark:ring-white/[0.04]"
+        className="rounded-2xl border-border/80 bg-card/95 shadow-lg shadow-black/[0.04] ring-1 ring-black/[0.04] backdrop-blur-xl transition-shadow focus-within:shadow-xl focus-within:ring-ring/30 dark:shadow-black/30 dark:ring-white/[0.06]"
         multiple
         onSubmit={handleSubmit}
       >
@@ -349,14 +383,14 @@ export function AgentChat({
           onCancel={requestCancellation}
         />
       </PromptInput>
-      <p className="px-2 text-center text-[11px] text-muted-foreground">
+      <p className="px-2 text-center text-[11px] tracking-wide text-muted-foreground">
         PDF, scanned PDF, DOCX, EML &amp; handwritten/Hindi photos supported · Not legal advice
       </p>
     </div>
   );
 
   return (
-    <main className="flex min-h-dvh flex-col bg-background text-foreground">
+    <main className="bg-desk-atmosphere flex min-h-dvh flex-col bg-background text-foreground">
       <ChatHeader
         alertCount={alertCount}
         canStartNewChat={showConversationLayout && activeSessionId !== undefined}
@@ -424,19 +458,21 @@ export function AgentChat({
           </div>
         </>
       ) : (
-        <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 pt-20 pb-40 sm:px-6">
+        <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-7 px-4 pt-20 pb-44 sm:px-6">
           {/* Hero section */}
-          <section className="rounded-2xl border bg-card p-5 shadow-xs sm:p-7">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div className="space-y-2">
-                <div className="inline-flex items-center gap-2 rounded-full border bg-secondary/70 px-3 py-1 text-xs font-medium text-secondary-foreground">
-                  <FileSearchIcon className="size-3.5" />
+          <section className="relative overflow-hidden rounded-3xl border border-border/80 bg-card/90 p-5 shadow-sm ring-1 ring-black/[0.03] backdrop-blur-sm sm:p-8 dark:ring-white/[0.05]">
+            <div className="bg-ledger-dots pointer-events-none absolute inset-0 opacity-55 [mask-image:radial-gradient(ellipse_at_top_right,black,transparent_75%)]" />
+            <div className="relative flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+              <div className="space-y-3">
+                <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/25 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-900 dark:text-amber-200">
+                  <FileSearchIcon className="size-3.5 text-amber-600 dark:text-amber-400" />
                   <span>Founder Contract Desk · Phone-Ready Review</span>
                 </div>
-                <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                  Know what you&apos;re signing before it locks you in.
+                <h1 className="font-serif text-3xl leading-[1.08] tracking-tight text-foreground sm:text-4xl lg:text-[2.65rem]">
+                  Know what you&apos;re signing{" "}
+                  <span className="italic text-muted-foreground">before it locks you in.</span>
                 </h1>
-                <p className="max-w-2xl text-sm text-muted-foreground leading-relaxed">
+                <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
                   Built for Aditi&apos;s edtech team: risks ranked by{" "}
                   <span className="font-medium text-foreground">₹ exposure</span>, exact clause
                   &amp; page quotes, notice-window alerts, and clear{" "}
@@ -447,16 +483,22 @@ export function AgentChat({
 
               {alertCount > 0 ? (
                 <button
-                  className="flex shrink-0 items-center gap-2.5 self-start rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-left transition hover:bg-amber-500/15"
+                  className="group flex shrink-0 items-center gap-3 self-start rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-left shadow-xs transition hover:border-amber-500/60 hover:bg-amber-500/15"
                   onClick={() => setShowClosingSoon(true)}
                   type="button"
                 >
-                  <AlertTriangleIcon className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <span className="relative flex size-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300">
+                    <AlertTriangleIcon className="size-4" />
+                    <span className="absolute -top-0.5 -right-0.5 flex size-2.5">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-500 opacity-75" />
+                      <span className="relative inline-flex size-2.5 rounded-full bg-amber-500" />
+                    </span>
+                  </span>
                   <div>
-                    <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">
+                    <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
                       {alertCount} notice alert{alertCount === 1 ? "" : "s"}
                     </p>
-                    <p className="text-[11px] text-amber-700/90 dark:text-amber-300/80">
+                    <p className="text-[11px] font-medium text-amber-700/90 transition group-hover:translate-x-0.5 dark:text-amber-300/80">
                       Open Notice Radar →
                     </p>
                   </div>
@@ -464,28 +506,79 @@ export function AgentChat({
               ) : null}
             </div>
 
+            {/* Live Desk Snapshot */}
+            <div className="relative mt-6 grid grid-cols-2 gap-2.5 rounded-2xl border border-border/70 bg-background/70 p-3 sm:grid-cols-4 sm:gap-3 sm:p-3.5">
+              <div className="px-1.5">
+                <p className="text-[11px] font-medium text-muted-foreground">Contracts</p>
+                <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-foreground">
+                  {closingSoonData ? portfolio.length : "—"}
+                </p>
+              </div>
+              <div className="border-l border-border/60 pl-3">
+                <p className="text-[11px] font-medium text-muted-foreground">Exposure Tracked</p>
+                <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-foreground">
+                  {closingSoonData ? formatCompactInr(totalExposureInr) : "—"}
+                </p>
+              </div>
+              <div className="sm:border-l sm:border-border/60 sm:pl-3 px-1.5">
+                <p className="text-[11px] font-medium text-muted-foreground">Notice Alerts</p>
+                <p
+                  className={cn(
+                    "mt-0.5 font-mono text-lg font-semibold tabular-nums",
+                    alertCount > 0 ? "text-amber-600 dark:text-amber-400" : "text-foreground",
+                  )}
+                >
+                  {closingSoonData ? alertCount : "—"}
+                </p>
+              </div>
+              <div className="border-l border-border/60 pl-3">
+                <p className="text-[11px] font-medium text-muted-foreground">Lawyer Triggers</p>
+                <p
+                  className={cn(
+                    "mt-0.5 font-mono text-lg font-semibold tabular-nums",
+                    lawyerCount > 0 ? "text-destructive" : "text-foreground",
+                  )}
+                >
+                  {closingSoonData ? lawyerCount : "—"}
+                </p>
+              </div>
+            </div>
+
             {/* 4 workflow cards */}
-            <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="relative mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {WORKFLOW_CARDS.map((card) => {
                 const Icon = card.icon;
                 return (
                   <button
-                    className="group flex items-start gap-3 rounded-xl border bg-background/60 p-3.5 text-left transition hover:border-foreground/25 hover:bg-accent/50"
+                    className={cn(
+                      "group flex items-start gap-3.5 rounded-2xl border border-border/80 bg-background/75 p-4 text-left shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:bg-card hover:shadow-md",
+                      card.hoverClass,
+                    )}
                     key={card.id}
                     onClick={() => void sendQuickPrompt(card.prompt)}
                     type="button"
                   >
-                    <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border bg-card text-foreground shadow-2xs">
+                    <div
+                      className={cn(
+                        "mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border shadow-2xs transition-transform duration-200 group-hover:scale-105",
+                        card.iconClass,
+                      )}
+                    >
                       <Icon className="size-4" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-medium text-foreground">{card.title}</span>
-                        <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                        <span className="text-sm font-semibold text-foreground">{card.title}</span>
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                            card.badgeClass,
+                          )}
+                        >
                           {card.badge}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-xs text-muted-foreground leading-snug">
+                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                         {card.subtitle}
                       </p>
                     </div>
@@ -496,17 +589,20 @@ export function AgentChat({
           </section>
 
           {/* Contract Inbox / Seeded Portfolio */}
-          <section className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <section className="space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold tracking-tight">
-                  Seeded Contracts &amp; Inbox ({portfolio.length})
+                <h2 className="text-base font-semibold tracking-tight">
+                  Seeded Contracts &amp; Inbox{" "}
+                  <span className="font-mono text-sm font-normal text-muted-foreground">
+                    ({portfolio.length})
+                  </span>
                 </h2>
                 <p className="text-xs text-muted-foreground">
                   Tap any contract to review clauses, money at stake, or lawyer escalation.
                 </p>
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="inline-flex flex-wrap gap-1 rounded-full border border-border/80 bg-card/80 p-1 shadow-2xs">
                 {(
                   [
                     { key: "all", label: `All (${portfolio.length})` },
@@ -526,10 +622,10 @@ export function AgentChat({
                 ).map((tab) => (
                   <button
                     className={cn(
-                      "rounded-full border px-2.5 py-1 text-xs font-medium transition",
+                      "rounded-full px-3 py-1 text-xs font-medium transition",
                       portfolioFilter === tab.key
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
+                        ? "bg-primary text-primary-foreground shadow-2xs"
+                        : "text-muted-foreground hover:bg-accent/70 hover:text-foreground",
                     )}
                     key={tab.key}
                     onClick={() => setPortfolioFilter(tab.key)}
@@ -542,36 +638,50 @@ export function AgentChat({
             </div>
 
             {closingSoonError ? (
-              <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+              <p className="rounded-xl border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-xs text-destructive">
                 {closingSoonError}
               </p>
             ) : !closingSoonData ? (
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {Array.from({ length: 4 }).map((_, idx) => (
                   <div
-                    className="h-24 animate-pulse rounded-xl border bg-card/70"
+                    className="h-28 animate-pulse rounded-2xl border bg-card/70"
                     key={idx}
                   />
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {filteredPortfolio.map((item) => {
                   const exposure = exposureBadgeFor(item);
                   return (
                     <button
-                      className="group flex flex-col justify-between rounded-xl border bg-card p-3.5 text-left shadow-2xs transition hover:border-foreground/30 hover:shadow-sm"
+                      className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border/80 bg-card/95 p-4 pl-5 text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/25 hover:shadow-md"
                       key={item.id}
                       onClick={() => void sendQuickPrompt(buildContractPrompt(item))}
                       type="button"
                     >
-                      <div className="space-y-1.5">
-                        <div className="flex flex-wrap items-center justify-between gap-1.5">
-                          <span className="text-sm font-semibold text-foreground">{item.name}</span>
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "absolute top-3 bottom-3 left-0 w-1 rounded-r-full transition-all group-hover:top-2 group-hover:bottom-2",
+                          item.status === "signed_disputed"
+                            ? "bg-destructive"
+                            : item.status === "to_sign"
+                              ? "bg-amber-500"
+                              : "bg-emerald-500",
+                        )}
+                      />
+
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <span className="text-sm font-semibold tracking-tight text-foreground">
+                            {item.name}
+                          </span>
                           <div className="flex items-center gap-1">
                             <span
                               className={cn(
-                                "rounded-full px-2 py-0.5 text-[10px] font-medium",
+                                "rounded-full px-2 py-0.5 text-[10px] font-semibold",
                                 item.status === "signed_disputed"
                                   ? "bg-destructive/12 text-destructive"
                                   : item.status === "to_sign"
@@ -582,7 +692,7 @@ export function AgentChat({
                               {statusPillLabel(item.status)}
                             </span>
                             {item.lawyerNeeded ? (
-                              <span className="inline-flex items-center gap-0.5 rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-medium text-destructive">
+                              <span className="inline-flex items-center gap-0.5 rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive">
                                 <ShieldAlertIcon className="size-2.5" />
                                 Lawyer
                               </span>
@@ -590,20 +700,25 @@ export function AgentChat({
                           </div>
                         </div>
 
-                        <p className="text-[11px] font-medium text-muted-foreground">
-                          {item.category}
-                          {exposure ? ` · ${exposure}` : ""}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="font-medium text-muted-foreground">{item.category}</span>
+                          {exposure ? (
+                            <span className="rounded-md border border-border/70 bg-secondary/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-foreground tabular-nums">
+                              {exposure}
+                            </span>
+                          ) : null}
+                        </div>
 
-                        <p className="line-clamp-2 text-xs text-muted-foreground leading-relaxed">
+                        <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
                           {item.lawyerTriggerSummary ?? item.notes}
                         </p>
                       </div>
 
-                      <div className="mt-2.5 flex items-center justify-between border-t pt-2 text-[11px] font-medium text-muted-foreground group-hover:text-foreground">
-                        <span className="truncate">{item.clauseRef}</span>
-                        <span className="inline-flex shrink-0 items-center gap-1">
-                          Review <ArrowRightIcon className="size-3" />
+                      <div className="mt-3 flex items-center justify-between border-t border-border/60 pt-2.5 text-[11px] font-medium text-muted-foreground transition-colors group-hover:text-foreground">
+                        <span className="truncate font-mono text-[10px]">{item.clauseRef}</span>
+                        <span className="inline-flex shrink-0 items-center gap-1 font-semibold">
+                          Review{" "}
+                          <ArrowRightIcon className="size-3 transition-transform duration-200 group-hover:translate-x-0.5" />
                         </span>
                       </div>
                     </button>
@@ -613,7 +728,7 @@ export function AgentChat({
             )}
           </section>
 
-          <div className="fixed bottom-0 left-1/2 z-20 w-full max-w-3xl -translate-x-1/2 bg-gradient-to-t from-background via-background/95 to-transparent px-4 pt-4 pb-4 sm:px-6">
+          <div className="fixed bottom-0 left-1/2 z-20 w-full max-w-3xl -translate-x-1/2 bg-gradient-to-t from-background via-background/95 to-transparent px-4 pt-6 pb-4 sm:px-6">
             {composer}
           </div>
         </div>
@@ -683,16 +798,17 @@ function ChatHeader({
   readonly radarOpen: boolean;
 }) {
   return (
-    <header className="fixed top-0 right-0 left-0 z-30 h-14 border-b bg-background/85 backdrop-blur-md">
+    <header className="fixed top-0 right-0 left-0 z-30 h-14 border-b border-border/70 bg-background/80 backdrop-blur-xl">
       <div className="mx-auto flex h-full w-full max-w-4xl items-center justify-between gap-2 px-4 sm:px-6">
         <div className="flex items-center gap-2.5">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-2xs">
+          <div className="flex size-8 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs ring-1 ring-amber-500/25">
             <ScaleIcon className="size-4" />
           </div>
-          <div className="flex items-baseline gap-2">
+          <div className="flex items-center gap-2">
             <span className="text-sm font-semibold tracking-tight">{AGENT_NAME}</span>
-            <span className="hidden rounded-full border bg-secondary/70 px-2 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-block">
-              Not legal advice
+            <span className="hidden items-center gap-1.5 rounded-full border border-border/70 bg-card/80 px-2.5 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-flex">
+              <span className="size-1.5 rounded-full bg-emerald-500" />
+              Desk ready · Not legal advice
             </span>
           </div>
         </div>
@@ -700,6 +816,7 @@ function ChatHeader({
         <div className="flex items-center gap-1.5">
           <Button
             aria-label="Toggle Notice Radar"
+            className="rounded-xl"
             onClick={onToggleClosingSoon}
             size="sm"
             type="button"
@@ -716,6 +833,7 @@ function ChatHeader({
           {canStartNewChat ? (
             <Button
               aria-label="Start a new review"
+              className="rounded-xl"
               onClick={() => window.location.assign("/s")}
               size="sm"
               type="button"
@@ -747,8 +865,14 @@ function ClosingSoonDrawer({
   readonly onClose: () => void;
 }) {
   return (
-    <div className="fixed inset-x-0 top-14 z-30 mx-auto w-full max-w-4xl px-4 pt-2 sm:px-6">
-      <div className="rounded-2xl border bg-card p-4 text-sm shadow-xl">
+    <>
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 top-14 z-20 bg-black/25 backdrop-blur-[2px]"
+        onClick={onClose}
+      />
+      <div className="fixed inset-x-0 top-14 z-30 mx-auto w-full max-w-4xl px-4 pt-2 sm:px-6">
+        <div className="rounded-2xl border border-border/80 bg-card/95 p-5 text-sm shadow-2xl ring-1 ring-black/[0.04] backdrop-blur-xl dark:ring-white/[0.06]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="font-semibold">
@@ -898,8 +1022,9 @@ function ClosingSoonDrawer({
             ) : null}
           </div>
         )}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
