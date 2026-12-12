@@ -31,11 +31,10 @@ const CANDIDATES: ModelCandidate[] = [
   { provider: "openrouter", model: openrouter.chat("openai/gpt-4.1"), supportsReasoning: false, images: true, pdf: true },
   { provider: "openrouter", model: openrouter.chat("openai/gpt-4o-mini"), supportsReasoning: false, images: true, pdf: true },
   { provider: "openrouter", model: openrouter.chat("openai/gpt-4.1-mini"), supportsReasoning: false, images: true, pdf: true },
-  // Groq fallbacks (excluding llama-3.3-70b)
+  // Groq fallbacks (excluding llama-3.3-70b and unavailable models)
   { provider: "groq", model: groq("openai/gpt-oss-120b"), supportsReasoning: true },
   { provider: "groq", model: groq("openai/gpt-oss-20b"), supportsReasoning: true },
   { provider: "groq", model: groq("qwen/qwen3.8-27b"), supportsReasoning: true, images: true },
-  { provider: "groq", model: groq("llama-3.1-8b-instant"), supportsReasoning: false },
 ];
 
 const METADATA_ONLY_PARTS = new Set<StreamPart["type"]>([
