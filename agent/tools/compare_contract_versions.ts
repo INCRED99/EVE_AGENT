@@ -46,10 +46,10 @@ export default defineTool({
     requestedFixes: z
       .array(z.string())
       .optional()
-      .describe("Optional list of clauses/issues Aditi asked the vendor to fix."),
+      .describe("Optional list of clauses/issues you asked the vendor to fix."),
   }),
   async execute({ preset, oldText, newText, requestedFixes }) {
-    if (preset === "payease" && (!oldText || !newText)) {
+    if (preset === "payease" && !oldText && !newText) {
       return {
         pair: "PayEase v1 (initial draft) vs PayEase v2 (revised draft, fictional pair)",
         oldSource: "data/payease-v1.txt",

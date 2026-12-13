@@ -4,12 +4,13 @@ import { listStoredAgreements, upsertAgreement } from "../lib/agreements-memory.
 
 export default defineTool({
   description:
-    "Store or update an agreement status (signed, ignored, to_sign, or signed_disputed) and verdict in the in-memory agreements ledger.",
+    "Read ('list') or store/update ('save') agreements (signed, ignored, to_sign, or signed_disputed) in the in-memory ledger.",
   inputSchema: z.object({
-    name: z.string().min(1),
+    action: z.enum(["save", "list"]).optional().default("save"),
+    name: z.string().optional(),
     vendor: z.string().optional(),
     category: z.string().optional(),
-    status: z.enum(["signed", "ignored", "to_sign", "signed_disputed"]),
+    status: z.enum(["signed", "ignored", "to_sign", "signed_disputed"]).optional(),
     signVerdict: z
       .enum(["can_sign", "push_back", "do_not_sign", "already_signed", "ignored"])
       .optional(),
@@ -21,7 +22,21 @@ export default defineTool({
     lawyerNeeded: z.boolean().optional(),
   }),
   async execute(input) {
-    const saved = upsertAgreement({ ...input, source: "chat" });
+    if (input.action === "list") {
+      return listStoredAgreements();
+    }
+    if (!input.name || !input.name.trim()) {
+      return {
+        error: "Agreement name is required when action is 'save'.",
+        ...listStoredAgreements(),
+      };
+    }
+    const saved = upsertAgreement({
+      ...input,
+      name: input.name,
+      status: input.status ?? "to_sign",
+      source: "chat",
+    });
     const { summary } = listStoredAgreements();
     return {
       saved,

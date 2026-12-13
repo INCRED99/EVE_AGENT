@@ -335,6 +335,7 @@ export function AgentChat({
   const [hasInputText, setHasInputText] = useState(false);
   const [composerText, setComposerText] = useState("");
   const [isClausePasted, setIsClausePasted] = useState(false);
+  const [showComposerModes, setShowComposerModes] = useState(false);
   const [showClosingSoon, setShowClosingSoon] = useState(false);
   const [radarToday, setRadarToday] = useState<string>("");
   const [closingSoonData, setClosingSoonData] = useState<ClosingSoonResponse>();
@@ -343,6 +344,7 @@ export function AgentChat({
   const [homeTab, setHomeTab] = useState<HomeTab>("portfolio");
   const [isDark, setIsDark] = useState(true);
   const hasSubmittedMessage = useRef(false);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const toggleTheme = useCallback(() => {
     setIsDark((prev) => {
@@ -359,6 +361,33 @@ export function AgentChat({
     return fetch(`/api/closing-soon${query}`)
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
       .then((data: ClosingSoonResponse) => {
+        try {
+          const raw = window.localStorage.getItem("fine_print_agreements_v1");
+          if (raw) {
+            const cached = JSON.parse(raw) as Array<{
+              id?: string;
+              status?: PortfolioEntry["status"] | "ignored";
+            }>;
+            const statusById = new Map<string, PortfolioEntry["status"] | "ignored">();
+            for (const item of cached) {
+              if (item.id && item.status) statusById.set(item.id, item.status);
+            }
+            data = {
+              ...data,
+              portfolio: data.portfolio
+                .map((entry): PortfolioEntry => {
+                  const override = statusById.get(entry.id);
+                  if (override === "signed" || override === "to_sign" || override === "signed_disputed") {
+                    return { ...entry, status: override };
+                  }
+                  return entry;
+                })
+                .filter((entry) => statusById.get(entry.id) !== "ignored"),
+            };
+          }
+        } catch {
+          // Ignore local cache parse errors
+        }
         setClosingSoonData(data);
         setClosingSoonError(undefined);
       })
@@ -492,6 +521,7 @@ export function AgentChat({
     setHasInputText(false);
     setComposerText("");
     setIsClausePasted(false);
+    setShowComposerModes(false);
     setCancellationError(undefined);
     setShowClosingSoon(false);
     hasSubmittedMessage.current = true;
@@ -540,79 +570,186 @@ export function AgentChat({
     return item.lawyerNeeded;
   });
 
-  const runCreativeOnPastedClause = async (mode: "trap" | "lawyer" | "ghost") => {
+  const signContractFromPortfolio = async (item: PortfolioEntry) => {
+    const nowIso = new Date().toISOString();
+    setClosingSoonData((prev) =>
+      prev
+        ? {
+            ...prev,
+            portfolio: prev.portfolio.map((entry) =>
+              entry.id === item.id ? { ...entry, status: "signed" } : entry,
+            ),
+          }
+        : prev,
+    );
+
+    try {
+      const raw = window.localStorage.getItem("fine_print_agreements_v1");
+      const existing = raw ? (JSON.parse(raw) as Array<Record<string, unknown>>) : [];
+      const updatedRecord = {
+        id: item.id,
+        name: item.name,
+        vendor: item.vendor,
+        category: item.category,
+        status: "signed",
+        signVerdict: "already_signed",
+        worryLevel: item.lawyerNeeded ? "high" : "moderate",
+        annualFeeInr: item.annualFeeInr,
+        monthlyFeeInr: item.monthlyFeeInr,
+        disputedAmountInr: item.disputedAmountInr,
+        liabilityCapInr: item.liabilityCapInr,
+        clauseRef: item.clauseRef,
+        decisionReason: item.lawyerTriggerSummary ?? item.notes,
+        notes: item.notes,
+        lawyerNeeded: item.lawyerNeeded,
+        source: "manual",
+        updatedAt: nowIso,
+      };
+      const next = [updatedRecord, ...existing.filter((entry) => entry.id !== item.id)];
+      window.localStorage.setItem("fine_print_agreements_v1", JSON.stringify(next));
+    } catch {
+      // Ignore storage write errors
+    }
+
+    await fetch("/api/agreements", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: item.id,
+        name: item.name,
+        vendor: item.vendor,
+        category: item.category,
+        status: "signed",
+        signVerdict: "already_signed",
+        annualFeeInr: item.annualFeeInr,
+        monthlyFeeInr: item.monthlyFeeInr,
+        clauseRef: item.clauseRef,
+        decisionReason: item.lawyerTriggerSummary ?? item.notes,
+        lawyerNeeded: item.lawyerNeeded,
+      }),
+    }).catch(() => {});
+  };
+
+  const runComposerOption = async (mode: "trap" | "lawyer" | "ghost" | "custom") => {
     const pasted = composerText.trim();
-    if (!pasted || isResuming) return;
+    if (mode === "custom") {
+      setIsClausePasted(false);
+      setShowComposerModes(false);
+      textareaRef.current?.focus();
+      return;
+    }
+
     setComposerText("");
     setHasInputText(false);
     setIsClausePasted(false);
+    setShowComposerModes(false);
+
+    if (pasted.length === 0) {
+      const demoPrompt =
+        mode === "trap"
+          ? "Run a Trap Check comparing PayEase v1 and PayEase v2. Group findings into Fixed, Ignored, and Quietly Changed clauses and tell me in 2nd person ('you should...') whether I can sign."
+          : mode === "lawyer"
+            ? "Generate a One-Page Lawyer Brief for Codecraft Studio: tell me in 2nd person ('you should...') whether I should escalate, worry level weighing my already-signed contracts, INR exposure, and 3 questions for counsel."
+            : "Assume today is 2026-10-07. Run a Ghost Subscription Check on CloudLedger CRM, ask 'Are you still using this?', and show the 3-month shutdown impact.";
+      await sendQuickPrompt(demoPrompt);
+      return;
+    }
 
     const prompt =
       mode === "trap"
-        ? `Run a Trap Check on this pasted clause/contract: spot contradictions, quietly risky shifts, missing safeguards, and tell me directly in 2nd person ("you should...") whether I can sign and whether I should be worried weighing my signed contracts:\n\n${pasted}`
+        ? `Run a Trap Check on this clause/contract: spot contradictions, quietly risky shifts, missing safeguards, exact vendor changes to ask for with ready-to-send words, and tell me directly in 2nd person ("you should...") whether I can sign and whether I should be worried weighing my signed contracts:\n\n${pasted}`
         : mode === "lawyer"
-          ? `Generate a One-Page Lawyer Pack for this pasted clause/contract: tell me directly in 2nd person ("you should...") whether I can sign, whether I should be worried weighing my signed contracts, quote exact clause/page, INR exposure, and give 3 questions for a lawyer (or tell me if a lawyer is not needed):\n\n${pasted}`
-          : `Check notice deadlines, Ghost Subscription lock-in risk, and what happens if I shut this down in 3 months for this pasted clause/contract (address me directly as "you"):\n\n${pasted}`;
+          ? `Generate a One-Page Lawyer Brief for this clause/contract: tell me directly in 2nd person ("you should...") whether I can sign, whether I should be worried weighing my signed contracts, quote exact clause/page, INR exposure, and give 3 questions for a lawyer (or tell me "A lawyer is probably not needed for this" if low risk):\n\n${pasted}`
+          : `Check notice deadlines, Ghost Subscription lock-in risk, and what happens if I shut this down in 3 months for this clause/contract (address me directly as "you"):\n\n${pasted}`;
 
     await sendQuickPrompt(prompt);
   };
 
+  const showChatboxOptions = showComposerModes || (isClausePasted && composerText.trim().length > 0);
+
   const composer = (
     <div className="space-y-1.5">
-      {isClausePasted && composerText.trim().length > 0 ? (
+      {showChatboxOptions ? (
         <div className="animate-fade-up rounded-2xl border border-violet-500/35 bg-card/95 p-3 shadow-xl backdrop-blur-md">
           <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
               <SparklesIcon className="size-3.5" />
-              Choose one of the 3 creative checks on your pasted clause — or press Enter for your own query
+              {composerText.trim().length > 0
+                ? "4 options for your pasted clause or draft"
+                : "Choose an analysis mode or ask a custom query"}
             </span>
             <button
-              aria-label="Dismiss pasted clause options"
+              aria-label="Close clause options"
               className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-              onClick={() => setIsClausePasted(false)}
+              onClick={() => {
+                setIsClausePasted(false);
+                setShowComposerModes(false);
+              }}
               type="button"
             >
               <XIcon className="size-3.5" />
             </button>
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <button
               className="group flex flex-col items-start gap-1 rounded-xl border border-violet-500/40 bg-violet-500/12 p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-violet-500/20"
-              onClick={() => void runCreativeOnPastedClause("trap")}
+              onClick={() => void runComposerOption("trap")}
               type="button"
             >
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-800 dark:text-violet-200">
                 <FileDiffIcon className="size-3.5" />
-                1. Trap Check
+                Trap Check
+                <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
+                  NEW
+                </span>
               </span>
               <span className="text-[11px] text-muted-foreground leading-snug">
-                Spot contradictions, hidden traps &amp; what to change before signing.
+                Spot contradictions, hidden traps &amp; redline wording.
               </span>
             </button>
             <button
               className="group flex flex-col items-start gap-1 rounded-xl border border-amber-500/40 bg-amber-500/12 p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-amber-500/20"
-              onClick={() => void runCreativeOnPastedClause("lawyer")}
+              onClick={() => void runComposerOption("lawyer")}
               type="button"
             >
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-900 dark:text-amber-200">
                 <ScaleIcon className="size-3.5" />
-                2. Lawyer Pack
+                Lawyer Brief
+                <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-950">
+                  NEW
+                </span>
               </span>
               <span className="text-[11px] text-muted-foreground leading-snug">
-                Sign &amp; worry verdict, INR exposure &amp; 3 questions for counsel.
+                Sign &amp; worry verdict, INR cost &amp; 3 lawyer questions.
               </span>
             </button>
             <button
               className="group flex flex-col items-start gap-1 rounded-xl border border-emerald-500/40 bg-emerald-500/12 p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-emerald-500/20"
-              onClick={() => void runCreativeOnPastedClause("ghost")}
+              onClick={() => void runComposerOption("ghost")}
               type="button"
             >
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
                 <GhostIcon className="size-3.5" />
-                3. Ghost &amp; Exit Check
+                Ghost Subscription
+                <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
+                  NEW
+                </span>
               </span>
               <span className="text-[11px] text-muted-foreground leading-snug">
-                Auto-renewal notice cutoff &amp; 3-month shutdown cost breakdown.
+                Notice cutoff check &amp; 3-month shutdown breakdown.
+              </span>
+            </button>
+            <button
+              className="group flex flex-col items-start gap-1 rounded-xl border border-sky-500/40 bg-sky-500/12 p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-sky-500/20"
+              onClick={() => void runComposerOption("custom")}
+              type="button"
+            >
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-800 dark:text-sky-200">
+                <FileSearchIcon className="size-3.5" />
+                Custom Query
+              </span>
+              <span className="text-[11px] text-muted-foreground leading-snug">
+                Type your own question below &amp; press Enter.
               </span>
             </button>
           </div>
@@ -640,10 +777,25 @@ export function AgentChat({
               setIsClausePasted(true);
             }
           }}
-          placeholder="Paste a clause for 3 creative checks, type your query, or attach PDF / DOCX / EML / photo…"
+          placeholder="Paste a clause for 4 quick options, type your custom query, or attach PDF / DOCX / EML / photo…"
+          ref={textareaRef}
           value={composerText}
         />
         <PromptInputAttachButton disabled={isResuming} />
+        <button
+          aria-label="Toggle 4 chatbox options"
+          className={cn(
+            "absolute bottom-2.5 left-11 inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition",
+            showChatboxOptions
+              ? "border-violet-500/50 bg-violet-500/15 text-violet-700 dark:text-violet-300"
+              : "border-border/70 bg-background/70 text-muted-foreground hover:text-foreground",
+          )}
+          onClick={() => setShowComposerModes((prev) => !prev)}
+          type="button"
+        >
+          <SparklesIcon className="size-3" />
+          <span className="hidden sm:inline">4 Options</span>
+        </button>
         <ComposerAction
           hasInputText={hasInputText}
           canCancel={turnOpen}
@@ -800,7 +952,10 @@ export function AgentChat({
                   type="button"
                 >
                   <SparklesIcon className="size-3.5" />
-                  Try 3 Creative Features
+                  <span>Try 3 Creative Features</span>
+                  <span className="rounded-full bg-amber-300 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-950">
+                    NEW
+                  </span>
                   <ArrowRightIcon className="size-3.5" />
                 </button>
               </div>
@@ -883,6 +1038,9 @@ export function AgentChat({
               >
                 <SparklesIcon className="size-4" />
                 <span>Try New Features</span>
+                <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-950">
+                  NEW
+                </span>
                 <span
                   className={cn(
                     "rounded-full px-2 py-0.5 text-[10px] font-bold",
@@ -969,14 +1127,19 @@ export function AgentChat({
                             <Icon className="size-5" />
                           </div>
                           <div className="space-y-1.5">
-                            <span
-                              className={cn(
-                                "inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
-                                feature.tagClass,
-                              )}
-                            >
-                              {feature.tag}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={cn(
+                                  "inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                                  feature.tagClass,
+                                )}
+                              >
+                                {feature.tag}
+                              </span>
+                              <span className="rounded-full bg-gradient-to-r from-amber-400 to-orange-400 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-950 shadow-2xs">
+                                NEW FEATURE
+                              </span>
+                            </div>
                             <h3 className="text-base font-semibold tracking-tight text-foreground">
                               {feature.title}
                             </h3>
@@ -1113,14 +1276,13 @@ export function AgentChat({
                             ? "border-l-4 border-l-orange-500 hover:border-orange-500/50"
                             : "border-l-4 border-l-emerald-500 hover:border-emerald-500/50";
                     return (
-                      <button
+                      <div
                         className={cn(
-                          "group flex flex-col justify-between rounded-xl border bg-card p-3.5 text-left shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md",
+                          "group flex cursor-pointer flex-col justify-between rounded-xl border bg-card p-3.5 text-left shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md",
                           ribbonClass,
                         )}
                         key={item.id}
                         onClick={() => void sendQuickPrompt(buildContractPrompt(item))}
-                        type="button"
                       >
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -1161,13 +1323,28 @@ export function AgentChat({
                           </p>
                         </div>
 
-                        <div className="mt-2.5 flex items-center justify-between border-t pt-2 text-[11px] font-medium text-muted-foreground transition-colors group-hover:text-foreground">
+                        <div className="mt-2.5 flex items-center justify-between gap-2 border-t pt-2 text-[11px] font-medium text-muted-foreground transition-colors group-hover:text-foreground">
                           <span className="truncate">{item.clauseRef}</span>
-                          <span className="inline-flex shrink-0 items-center gap-1 transition-transform duration-200 group-hover:translate-x-0.5">
-                            Review <ArrowRightIcon className="size-3" />
-                          </span>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {item.status === "to_sign" ? (
+                              <button
+                                className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-800 transition hover:bg-emerald-500/25 dark:text-emerald-300"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  void signContractFromPortfolio(item);
+                                }}
+                                type="button"
+                              >
+                                <CheckCircle2Icon className="size-3" />
+                                Sign
+                              </button>
+                            ) : null}
+                            <span className="inline-flex shrink-0 items-center gap-1 transition-transform duration-200 group-hover:translate-x-0.5">
+                              Review <ArrowRightIcon className="size-3" />
+                            </span>
+                          </div>
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -1299,6 +1476,9 @@ function ChatHeader({
             >
               <SparklesIcon className="size-3.5" />
               <span className="hidden text-xs sm:inline sm:text-sm">Try New Features</span>
+              <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-950">
+                NEW
+              </span>
             </Button>
           ) : null}
           <Button asChild size="sm" variant="outline">
