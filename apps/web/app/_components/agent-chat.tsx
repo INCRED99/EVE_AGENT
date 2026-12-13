@@ -336,6 +336,9 @@ export function AgentChat({
   const [composerText, setComposerText] = useState("");
   const [isClausePasted, setIsClausePasted] = useState(false);
   const [showComposerModes, setShowComposerModes] = useState(false);
+  const [selectedMode, setSelectedMode] = useState<"trap" | "lawyer" | "ghost" | "custom" | null>(
+    null,
+  );
   const [showClosingSoon, setShowClosingSoon] = useState(false);
   const [radarToday, setRadarToday] = useState<string>("");
   const [closingSoonData, setClosingSoonData] = useState<ClosingSoonResponse>();
@@ -518,24 +521,41 @@ export function AgentChat({
     const text = message.text.trim();
     if ((text.length === 0 && message.files.length === 0) || isResuming) return;
 
+    const modeForTurn = selectedMode;
     setHasInputText(false);
     setComposerText("");
     setIsClausePasted(false);
     setShowComposerModes(false);
+    setSelectedMode(null);
     setCancellationError(undefined);
     setShowClosingSoon(false);
     hasSubmittedMessage.current = true;
     if (agent.session !== undefined) replaceSessionRoute(agent.session.sessionId);
     const options = turnOpen ? { turnPolicy: "steer" as const } : undefined;
 
+    const prefix =
+      modeForTurn === "trap"
+        ? "Run a Trap Check on this contract/document (spot contradictions, Fixed/Ignored/Quietly Changed traps, missing safeguards, exact vendor redlines with ready-to-send words, and tell me directly in 2nd person whether I can sign and whether I should be worried weighing my signed contracts)."
+        : modeForTurn === "lawyer"
+          ? "Generate a One-Page Lawyer Brief for this contract/document (tell me directly in 2nd person whether I can sign, whether I should be worried weighing my signed contracts, quote exact clause/page, INR exposure, and give 3 questions for a lawyer or say if a lawyer is probably not needed)."
+          : modeForTurn === "ghost"
+            ? "Check renewal notice deadlines, Ghost Subscription lock-in risk ('Are you still using this?'), and 3-month shutdown impact for this contract/document (address me directly as 'you')."
+            : "";
+
+    const finalText = prefix
+      ? text.length > 0
+        ? `${prefix}\n\n${text}`
+        : prefix
+      : text;
+
     if (message.files.length === 0) {
-      await agent.send(text, options);
+      await agent.send(finalText, options);
       return;
     }
 
     const parts: MessagePart[] = [];
-    if (text.length > 0) {
-      parts.push({ text, type: "text" });
+    if (finalText.length > 0) {
+      parts.push({ text: finalText, type: "text" });
     }
     for (const file of message.files) {
       parts.push({
@@ -630,53 +650,83 @@ export function AgentChat({
     }).catch(() => {});
   };
 
-  const runComposerOption = async (mode: "trap" | "lawyer" | "ghost" | "custom") => {
-    const pasted = composerText.trim();
-    if (mode === "custom") {
-      setIsClausePasted(false);
-      setShowComposerModes(false);
-      textareaRef.current?.focus();
-      return;
-    }
-
-    setComposerText("");
-    setHasInputText(false);
+  const runComposerOption = (mode: "trap" | "lawyer" | "ghost" | "custom") => {
+    setSelectedMode(mode === "custom" ? null : mode);
     setIsClausePasted(false);
     setShowComposerModes(false);
-
-    if (pasted.length === 0) {
-      const demoPrompt =
-        mode === "trap"
-          ? "Run a Trap Check comparing PayEase v1 and PayEase v2. Group findings into Fixed, Ignored, and Quietly Changed clauses and tell me in 2nd person ('you should...') whether I can sign."
-          : mode === "lawyer"
-            ? "Generate a One-Page Lawyer Brief for Codecraft Studio: tell me in 2nd person ('you should...') whether I should escalate, worry level weighing my already-signed contracts, INR exposure, and 3 questions for counsel."
-            : "Assume today is 2026-10-07. Run a Ghost Subscription Check on CloudLedger CRM, ask 'Are you still using this?', and show the 3-month shutdown impact.";
-      await sendQuickPrompt(demoPrompt);
-      return;
-    }
-
-    const prompt =
-      mode === "trap"
-        ? `Run a Trap Check on this clause/contract: spot contradictions, quietly risky shifts, missing safeguards, exact vendor changes to ask for with ready-to-send words, and tell me directly in 2nd person ("you should...") whether I can sign and whether I should be worried weighing my signed contracts:\n\n${pasted}`
-        : mode === "lawyer"
-          ? `Generate a One-Page Lawyer Brief for this clause/contract: tell me directly in 2nd person ("you should...") whether I can sign, whether I should be worried weighing my signed contracts, quote exact clause/page, INR exposure, and give 3 questions for a lawyer (or tell me "A lawyer is probably not needed for this" if low risk):\n\n${pasted}`
-          : `Check notice deadlines, Ghost Subscription lock-in risk, and what happens if I shut this down in 3 months for this clause/contract (address me directly as "you"):\n\n${pasted}`;
-
-    await sendQuickPrompt(prompt);
+    textareaRef.current?.focus();
   };
+
+  const selectedModeMeta =
+    selectedMode === "trap"
+      ? {
+          label: "Trap Check",
+          className:
+            "border-violet-500/40 bg-violet-500/12 text-violet-800 dark:text-violet-200",
+          placeholder:
+            "Trap Check selected — attach PDF / DOCX / EML / photo or paste clauses, then press Send…",
+        }
+      : selectedMode === "lawyer"
+        ? {
+            label: "Lawyer Brief",
+            className:
+              "border-amber-500/40 bg-amber-500/12 text-amber-900 dark:text-amber-200",
+            placeholder:
+              "Lawyer Brief selected — attach PDF / DOCX / EML / photo or paste text, then press Send…",
+          }
+        : selectedMode === "ghost"
+          ? {
+              label: "Ghost Subscription",
+              className:
+                "border-emerald-500/40 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200",
+              placeholder:
+                "Ghost Subscription selected — attach PDF / DOCX / EML / photo or paste contract, then press Send…",
+            }
+          : null;
 
   const showChatboxOptions = showComposerModes || (isClausePasted && composerText.trim().length > 0);
 
   const composer = (
     <div className="space-y-1.5">
+      {selectedModeMeta && !showChatboxOptions ? (
+        <div
+          className={cn(
+            "animate-fade-up flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs shadow-sm",
+            selectedModeMeta.className,
+          )}
+        >
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <SparklesIcon className="size-3.5 shrink-0" />
+            <span>
+              <strong>{selectedModeMeta.label}</strong> selected — attach a Word file, PDF, EML, or
+              photo (or paste text) below, then press <strong>Send</strong>.
+            </span>
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              className="rounded-md px-1.5 py-0.5 text-[11px] font-medium underline-offset-2 hover:underline"
+              onClick={() => setShowComposerModes(true)}
+              type="button"
+            >
+              Change
+            </button>
+            <button
+              aria-label="Clear selected mode"
+              className="rounded p-0.5 opacity-80 hover:opacity-100"
+              onClick={() => setSelectedMode(null)}
+              type="button"
+            >
+              <XIcon className="size-3.5" />
+            </button>
+          </div>
+        </div>
+      ) : null}
       {showChatboxOptions ? (
         <div className="animate-fade-up rounded-2xl border border-violet-500/35 bg-card/95 p-3 shadow-xl backdrop-blur-md">
           <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
               <SparklesIcon className="size-3.5" />
-              {composerText.trim().length > 0
-                ? "4 options for your pasted clause or draft"
-                : "Choose an analysis mode or ask a custom query"}
+              Select a task — then attach a Word/PDF/photo or paste text and press Send
             </span>
             <button
               aria-label="Close clause options"
@@ -692,8 +742,11 @@ export function AgentChat({
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <button
-              className="group flex flex-col items-start gap-1 rounded-xl border border-violet-500/40 bg-violet-500/12 p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-violet-500/20"
-              onClick={() => void runComposerOption("trap")}
+              className={cn(
+                "group flex flex-col items-start gap-1 rounded-xl border border-violet-500/40 bg-violet-500/12 p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-violet-500/20",
+                selectedMode === "trap" && "ring-2 ring-violet-500",
+              )}
+              onClick={() => runComposerOption("trap")}
               type="button"
             >
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-800 dark:text-violet-200">
@@ -708,8 +761,11 @@ export function AgentChat({
               </span>
             </button>
             <button
-              className="group flex flex-col items-start gap-1 rounded-xl border border-amber-500/40 bg-amber-500/12 p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-amber-500/20"
-              onClick={() => void runComposerOption("lawyer")}
+              className={cn(
+                "group flex flex-col items-start gap-1 rounded-xl border border-amber-500/40 bg-amber-500/12 p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-amber-500/20",
+                selectedMode === "lawyer" && "ring-2 ring-amber-500",
+              )}
+              onClick={() => runComposerOption("lawyer")}
               type="button"
             >
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-900 dark:text-amber-200">
@@ -724,8 +780,11 @@ export function AgentChat({
               </span>
             </button>
             <button
-              className="group flex flex-col items-start gap-1 rounded-xl border border-emerald-500/40 bg-emerald-500/12 p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-emerald-500/20"
-              onClick={() => void runComposerOption("ghost")}
+              className={cn(
+                "group flex flex-col items-start gap-1 rounded-xl border border-emerald-500/40 bg-emerald-500/12 p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-emerald-500/20",
+                selectedMode === "ghost" && "ring-2 ring-emerald-500",
+              )}
+              onClick={() => runComposerOption("ghost")}
               type="button"
             >
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
@@ -740,8 +799,11 @@ export function AgentChat({
               </span>
             </button>
             <button
-              className="group flex flex-col items-start gap-1 rounded-xl border border-sky-500/40 bg-sky-500/12 p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-sky-500/20"
-              onClick={() => void runComposerOption("custom")}
+              className={cn(
+                "group flex flex-col items-start gap-1 rounded-xl border border-sky-500/40 bg-sky-500/12 p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-sky-500/20",
+                selectedMode === null && "ring-1 ring-sky-500/50",
+              )}
+              onClick={() => runComposerOption("custom")}
               type="button"
             >
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-800 dark:text-sky-200">
@@ -773,11 +835,14 @@ export function AgentChat({
           }}
           onPaste={(event) => {
             const pastedText = event.clipboardData?.getData("text")?.trim() ?? "";
-            if (pastedText.length > 0) {
+            if (pastedText.length > 0 && selectedMode === null) {
               setIsClausePasted(true);
             }
           }}
-          placeholder="Paste a clause for 4 quick options, type your custom query, or attach PDF / DOCX / EML / photo…"
+          placeholder={
+            selectedModeMeta?.placeholder ??
+            "Paste a clause for 4 quick options, type your custom query, or attach PDF / DOCX / EML / photo…"
+          }
           ref={textareaRef}
           value={composerText}
         />
