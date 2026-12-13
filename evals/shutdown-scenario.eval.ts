@@ -12,7 +12,7 @@ export default defineEval({
     t.calledTool("analyze_shutdown_scenario");
     t.check(
       turn.reply,
-      includes(/(2027-01-07|7\s*Jan(?:uary)?\s*2027|Jan(?:uary)?\s*7,?\s*2027|3\s*months)/i),
+      includes(/(2027-01-07|7\s*Jan(?:uary)?\s*2027|Jan(?:uary)?\s*7,?\s*2027|(?:3|three)\s*months)/i),
     );
     t.check(turn.reply, includes(/(missing|not stated|not specified|not sure)/i));
   },

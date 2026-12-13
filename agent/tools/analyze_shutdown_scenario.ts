@@ -5,7 +5,7 @@ import { addMonths, diffDays, getTodayIst, parseIsoDate } from "../lib/dates.js"
 
 export default defineTool({
   description:
-    "Analyze 'What if we shut down this contract in N months?' (default 3 months from today). Covers last notice date, money still payable, money or deposit lost, data and IP impact, what the contract does not say, and the next action without inventing missing terms.",
+    "MANDATORY for any 'What if we shut down [contract] in N months?' question (default 3 months). Automatically looks up seeded contracts (CloudLedger, StreamNest, PayEase, Codecraft, MailRocket, Sparkle, Vijay Nagar Lease) and computes notice cutoff, money payable, deposits lost, data/IP impact, and missing terms.",
   inputSchema: z.object({
     contractName: z
       .string()

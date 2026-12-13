@@ -5,7 +5,7 @@ import { parseIsoDate } from "../lib/dates.js";
 
 export default defineTool({
   description:
-    "Run a Ghost Subscription Check across signed recurring tools: finds subscriptions whose renewal notice window is open or closing soon, asks 'Still using this?', and prepares a draft cancellation message ready for Aditi's approval if not.",
+    "Run a Ghost Subscription Check across signed recurring tools: finds subscriptions whose renewal notice window is open or closing soon, asks 'Are you still using this?', and prepares a draft cancellation message ready for explicit user approval if not.",
   inputSchema: z.object({
     windowDays: z
       .number()

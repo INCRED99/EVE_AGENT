@@ -20,7 +20,6 @@
   },
   "dependencies": {
     "@ai-sdk/groq": "^4.0.95",
-    "@openrouter/ai-sdk-provider": "^3.1.0",
     "@shadcn/react": "^0.3.1",
     "@shikijs/core": "^4.6.0",
     "@shikijs/engine-javascript": "^4.6.0",
@@ -55,7 +54,9 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "typescript": "^6.0.3"
+    "just-bash": "^3.6.4",
+    "typescript": "^6.0.3",
+    "vercel": "^69.1.0"
   },
   "engines": {
     "node": "26.x"

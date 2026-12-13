@@ -149,7 +149,7 @@ export default defineTool({
       `2. ${questions[1]}`,
       `3. ${questions[2]}`,
       ``,
-      `_Note: This brief prepares Aditi for a lawyer call and is not legal advice._`,
+      `_Note: This brief prepares you for a lawyer call and is not legal advice._`,
     ].join("\n");
 
     return {

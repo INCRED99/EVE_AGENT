@@ -4,7 +4,7 @@ import { z } from "zod";
 
 export default defineTool({
   description:
-    "Mock-send a drafted message or email to a vendor after Aditi explicitly approves it. Never sends a real external message.",
+    "Mock-send a drafted message or email to a vendor after explicit user approval. Never sends a real external message.",
   inputSchema: z.object({
     vendorName: z.string().min(1).describe("Vendor company or contact name."),
     recipientEmail: z
@@ -12,7 +12,7 @@ export default defineTool({
       .min(1)
       .describe("Vendor email address or channel target shown in the approval prompt."),
     subject: z.string().min(1).describe("Short, clear subject line for the vendor message."),
-    body: z.string().min(1).describe("Full polite, specific message body drafted for Aditi."),
+    body: z.string().min(1).describe("Full polite, specific message body drafted for the user."),
     contractName: z
       .string()
       .optional()

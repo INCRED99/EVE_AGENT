@@ -270,6 +270,7 @@ export const PromptInput = ({
 export const PromptInputTextarea = ({
   onChange,
   onKeyDown,
+  onPaste,
   className,
   placeholder = "What would you like to know?",
   ...props
@@ -306,6 +307,7 @@ export const PromptInputTextarea = ({
 
   const handlePaste: ClipboardEventHandler<HTMLTextAreaElement> = useCallback(
     (event) => {
+      onPaste?.(event);
       const items = event.clipboardData?.items;
       if (!items) return;
       const files: File[] = [];
@@ -320,7 +322,7 @@ export const PromptInputTextarea = ({
         attachments.add(files);
       }
     },
-    [attachments],
+    [attachments, onPaste],
   );
 
   const handleCompositionEnd = useCallback(() => setIsComposing(false), []);

@@ -22,7 +22,7 @@
 
 | `eve` Feature | File(s) | Why Used |
 | --- | --- | --- |
-| **Single Agent + Model Fallback (`defineAgent`)** | [`agent/agent.ts`](agent/agent.ts) | One focused agent (no subagents or RAG) using OpenRouter (`openai/gpt-4o` + GPT fallbacks) and Groq (`openai/gpt-oss-120b` + fallbacks) via AI SDK v4. |
+| **Single Agent + Model Fallback (`defineAgent`)** | [`agent/agent.ts`](agent/agent.ts) | One focused agent (no subagents or RAG) using Groq-only models (`openai/gpt-oss-120b` primary for text/DOCX/PDF text, `qwen/qwen3.8-27b` vision for photos/scanned PDF pages, and `openai/gpt-oss-20b` fallback) via AI SDK v4. |
 | **System Instructions (`instructions.md`)** | [`agent/instructions.md`](agent/instructions.md) | Sets standing rules: plain language, `₹` ranking, exact quotes, `"I am not sure"`, non-legal-advice disclaimer, and mandatory tool usage. |
 | **On-demand Skill (`SKILL.md`)** | [`agent/skills/risk-clause-review/SKILL.md`](agent/skills/risk-clause-review/SKILL.md) | Keeps the detailed startup risk checklist, market standards, and lawyer-escalation rubric out of every non-review turn via `eve__skill`. |
 | **Typed Tools (`defineTool`)** | [`agent/tools/`](agent/tools/) | Deterministic calendar math (`calculate_notice_deadline`), multi-format extraction + vision parts (`read_document`), seeded closing-soon & ghost checks (`check_contracts_closing_soon`, `check_ghost_subscriptions`), 3-month shutdown (`analyze_shutdown_scenario`), PayEase v1 vs. v2 diff (`compare_contract_versions`), and one-page brief (`generate_lawyer_pack`). Built-in `agent` subagent tool is disabled via `disableTool()`. |
@@ -37,8 +37,7 @@
 
 Create `.env.local` in the project root with these variable names (never commit values):
 
-- `OPENROUTER_API_KEY` — OpenRouter API key (primary GPT-4o + GPT fallbacks + vision).
-- `GROQ_API_KEY` — Groq API key (`openai/gpt-oss-120b` + non-Llama-3.3-70b fallbacks).
+- `GROQ_API_KEY` — Groq API key (`openai/gpt-oss-120b` primary, `qwen/qwen3.8-27b` vision, `openai/gpt-oss-20b` fallback; excludes `llama-3.3-70b`).
 
 ---
 

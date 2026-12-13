@@ -444,7 +444,7 @@ function AttachmentPart({ part }: { readonly part: EveFilePart }) {
   const isImage = part.mediaType.startsWith("image/") && part.url !== undefined;
   const Icon = isImage ? ImageIcon : FileIcon;
   const body = (
-    <span className="flex max-w-sm items-center gap-3 rounded-xl border bg-card p-3 text-sm">
+    <span className="flex max-w-sm items-center gap-3 rounded-xl border bg-card p-3 text-sm text-card-foreground">
       {isImage ? (
         <img alt={label} className="size-12 shrink-0 rounded-sm object-cover" src={part.url} />
       ) : (

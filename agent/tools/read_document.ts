@@ -120,7 +120,9 @@ export default defineTool({
         warnings,
         ...(pdf.isLikelyScanned && {
           guidance:
-            "This PDF appears scanned or contains low-text image pages. Read the attached page images/PDF with vision, flag any blurry or unreadable parts without guessing, and ask Aditi to confirm any handwritten or Hindi text.",
+            pdf.visionImages.length > 0
+              ? "This PDF appears scanned or contains low-text image pages. Read the attached page images with vision, flag any blurry or unreadable parts without guessing, and ask the user directly in 2nd person ('Please confirm...') for any handwritten or Hindi text."
+              : "This PDF has almost no extractable text and no embedded raster page images could be extracted for vision. Do NOT guess its contents — clearly state what could not be read and ask the user directly to upload photos/screenshots (PNG or JPG) of the scanned pages or a selectable-text PDF/DOCX.",
         }),
         ...(pdf.visionImages.length > 0 && { visionImages: pdf.visionImages }),
         ...(fallbackPdfBase64 && { fallbackPdfBase64 }),
@@ -173,9 +175,9 @@ export default defineTool({
           byteLength: bytes.byteLength,
           text: "",
           warnings: [
-            `Image exceeds the 3 MiB vision limit (${bytes.byteLength} bytes). Ask Aditi for a smaller or clearer photo.`,
+            `Image exceeds the 3 MiB vision limit (${bytes.byteLength} bytes). Ask the user for a smaller or clearer photo.`,
           ],
-          guidance: "Do not guess contents; ask Aditi to upload a photo under 3 MiB.",
+          guidance: "Do not guess contents; ask the user directly to upload a photo under 3 MiB.",
         };
       }
 
@@ -188,7 +190,7 @@ export default defineTool({
         text: "",
         warnings: [],
         guidance:
-          "Inspect this contract photo with vision. Read any handwritten or Hindi/Hinglish text carefully, state clearly what is blurry or unreadable without guessing, and ask Aditi to confirm anything read from handwriting.",
+          "Inspect this contract photo with vision. Read any handwritten or Hindi/Hinglish text carefully, state clearly what is blurry or unreadable without guessing, and ask the user directly in 2nd person ('Please confirm...') to verify anything read from handwriting.",
         visionImages: [
           {
             base64: Buffer.from(bytes).toString("base64"),
@@ -204,7 +206,7 @@ export default defineTool({
     const warnings =
       detected.kind === "unknown"
         ? [
-            `Unrecognized file extension for "${filename}"; decoded as UTF-8 text. If output looks garbled, ask Aditi for a PDF, DOCX, EML, TXT, or photo.`,
+            `Unrecognized file extension for "${filename}"; decoded as UTF-8 text. If output looks garbled, ask the user for a PDF, DOCX, EML, TXT, or photo.`,
           ]
         : [];
     return {
