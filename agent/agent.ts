@@ -9,6 +9,7 @@ type StreamResult = Awaited<ReturnType<LanguageModel["doStream"]>>;
 type StreamPart = StreamResult["stream"] extends ReadableStream<infer T> ? T : never;
 
 type ModelCandidate = {
+  provider: "openrouter" | "groq";
   model: LanguageModel;
   supportsReasoning: boolean;
   images?: boolean;
@@ -26,15 +27,14 @@ const groq = createGroq({
 
 const CANDIDATES: ModelCandidate[] = [
   // OpenRouter primary and GPT fallbacks
-  { model: openrouter.chat("openai/gpt-4o"), supportsReasoning: false, images: true, pdf: true },
-  { model: openrouter.chat("openai/gpt-4.1"), supportsReasoning: false, images: true, pdf: true },
-  { model: openrouter.chat("openai/gpt-4o-mini"), supportsReasoning: false, images: true, pdf: true },
-  { model: openrouter.chat("openai/gpt-4.1-mini"), supportsReasoning: false, images: true, pdf: true },
-  // Groq fallbacks (excluding llama-3.3-70b)
-  { model: groq("openai/gpt-oss-120b"), supportsReasoning: true },
-  { model: groq("openai/gpt-oss-20b"), supportsReasoning: true },
-  { model: groq("qwen/qwen3.8-27b"), supportsReasoning: true, images: true },
-  { model: groq("llama-3.1-8b-instant"), supportsReasoning: false },
+  { provider: "openrouter", model: openrouter.chat("openai/gpt-4o"), supportsReasoning: false, images: true, pdf: true },
+  { provider: "openrouter", model: openrouter.chat("openai/gpt-4.1"), supportsReasoning: false, images: true, pdf: true },
+  { provider: "openrouter", model: openrouter.chat("openai/gpt-4o-mini"), supportsReasoning: false, images: true, pdf: true },
+  { provider: "openrouter", model: openrouter.chat("openai/gpt-4.1-mini"), supportsReasoning: false, images: true, pdf: true },
+  // Groq fallbacks (excluding llama-3.3-70b and unavailable models)
+  { provider: "groq", model: groq("openai/gpt-oss-120b"), supportsReasoning: true },
+  { provider: "groq", model: groq("openai/gpt-oss-20b"), supportsReasoning: true },
+  { provider: "groq", model: groq("qwen/qwen3.8-27b"), supportsReasoning: true, images: true },
 ];
 
 const METADATA_ONLY_PARTS = new Set<StreamPart["type"]>([
@@ -43,8 +43,10 @@ const METADATA_ONLY_PARTS = new Set<StreamPart["type"]>([
   "ping",
 ]);
 
-// Skip models that cannot read an attached image or PDF.
+// Skip models whose API key is missing or that cannot read an attached image or PDF.
 function canHandle(candidate: ModelCandidate, options: CallOptions): boolean {
+  if (candidate.provider === "openrouter" && !process.env.OPENROUTER_API_KEY) return false;
+  if (candidate.provider === "groq" && !process.env.GROQ_API_KEY) return false;
   for (const message of options.prompt) {
     if (message.role === "system") continue;
     for (const part of message.content) {
