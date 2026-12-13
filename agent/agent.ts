@@ -170,11 +170,11 @@ function stripSchemaDescriptions(schema: unknown): unknown {
   return schema;
 }
 
-function compactToolsForVision(tools: CallOptions["tools"]): CallOptions["tools"] {
+function compactToolsForGroq(tools: CallOptions["tools"]): CallOptions["tools"] {
   if (!tools || tools.length === 0) return tools;
   return tools.map((tool) => {
     if (tool.type !== "function") return tool;
-    const shortDesc = tool.description ? tool.description.slice(0, 80) : undefined;
+    const shortDesc = tool.description ? tool.description.slice(0, 280) : undefined;
     return {
       ...tool,
       ...(shortDesc ? { description: shortDesc } : {}),
@@ -451,10 +451,7 @@ function sanitizePromptForGroq(
 
 function optionsForCandidate(options: CallOptions, candidate: ModelCandidate): CallOptions {
   const prompt = sanitizePromptForGroq(options.prompt, candidate);
-  const tools =
-    candidate.images && hasImageAttachment(options)
-      ? compactToolsForVision(options.tools)
-      : options.tools;
+  const tools = compactToolsForGroq(options.tools);
   if (candidate.supportsReasoning) {
     return { ...options, prompt, tools };
   }
