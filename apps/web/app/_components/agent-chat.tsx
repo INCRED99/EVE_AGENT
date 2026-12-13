@@ -26,11 +26,13 @@ import {
   FileSearchIcon,
   FolderKanbanIcon,
   GhostIcon,
+  MoonIcon,
   PlusIcon,
   ScaleIcon,
   ShieldAlertIcon,
   SparklesIcon,
   SquareIcon,
+  SunIcon,
   XIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -278,6 +280,14 @@ function formatInr(amount: number): string {
   return `₹${amount.toLocaleString("en-IN")}`;
 }
 
+function formatCompactInr(amount: number): string {
+  if (amount >= 100000) {
+    const lakhs = amount / 100000;
+    return `₹${Number.isInteger(lakhs) ? lakhs : lakhs.toFixed(1)}L`;
+  }
+  return formatInr(amount);
+}
+
 function exposureBadgeFor(item: PortfolioEntry): string | null {
   if (item.disputedAmountInr !== null) return `${formatInr(item.disputedAmountInr)} disputed`;
   if (item.liabilityCapInr !== null) return `${formatInr(item.liabilityCapInr)} cap`;
@@ -331,7 +341,18 @@ export function AgentChat({
   const [closingSoonError, setClosingSoonError] = useState<string>();
   const [portfolioFilter, setPortfolioFilter] = useState<PortfolioFilter>("all");
   const [homeTab, setHomeTab] = useState<HomeTab>("portfolio");
+  const [isDark, setIsDark] = useState(true);
   const hasSubmittedMessage = useRef(false);
+
+  const toggleTheme = useCallback(() => {
+    setIsDark((prev) => {
+      const next = !prev;
+      const root = document.documentElement;
+      root.classList.toggle("dark", next);
+      root.classList.toggle("light", !next);
+      return next;
+    });
+  }, []);
 
   const loadClosingSoon = useCallback((todayOverride?: string) => {
     const query = todayOverride ? `?today=${encodeURIComponent(todayOverride)}` : "";
@@ -443,7 +464,7 @@ export function AgentChat({
         : "The model is temporarily unavailable. Please try again."
       : failed?.message;
   const errorMessage = cancellationError ?? agent.error?.message ?? turnFailure;
-  const hasConversationContent = sessionless || !isEmpty || errorMessage !== undefined;
+  const hasConversationContent = !isEmpty || errorMessage !== undefined;
   const showConversationLayout = isResuming || hasConversationContent;
   const activeSessionId = sessionId ?? agent.session?.sessionId;
   const sessionEnded =
@@ -539,11 +560,11 @@ export function AgentChat({
   const composer = (
     <div className="space-y-1.5">
       {isClausePasted && composerText.trim().length > 0 ? (
-        <div className="animate-fade-up rounded-2xl border border-violet-500/35 bg-card/95 p-2.5 shadow-lg backdrop-blur-md">
-          <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
+        <div className="animate-fade-up rounded-2xl border border-violet-500/35 bg-card/95 p-3 shadow-xl backdrop-blur-md">
+          <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
               <SparklesIcon className="size-3.5" />
-              Pasted clause detected — try a creative check or press Enter for your own query
+              Choose one of the 3 creative checks on your pasted clause — or press Enter for your own query
             </span>
             <button
               aria-label="Dismiss pasted clause options"
@@ -554,42 +575,57 @@ export function AgentChat({
               <XIcon className="size-3.5" />
             </button>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <button
-              className="inline-flex items-center gap-1.5 rounded-xl border border-violet-500/40 bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-800 transition-all duration-150 hover:-translate-y-0.5 hover:bg-violet-500/25 dark:text-violet-200"
+              className="group flex flex-col items-start gap-1 rounded-xl border border-violet-500/40 bg-violet-500/12 p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-violet-500/20"
               onClick={() => void runCreativeOnPastedClause("trap")}
               type="button"
             >
-              <FileDiffIcon className="size-3.5" />
-              <span>Trap Check</span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-800 dark:text-violet-200">
+                <FileDiffIcon className="size-3.5" />
+                1. Trap Check
+              </span>
+              <span className="text-[11px] text-muted-foreground leading-snug">
+                Spot contradictions, hidden traps &amp; what to change before signing.
+              </span>
             </button>
             <button
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-900 transition-all duration-150 hover:-translate-y-0.5 hover:bg-amber-500/25 dark:text-amber-200"
+              className="group flex flex-col items-start gap-1 rounded-xl border border-amber-500/40 bg-amber-500/12 p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-amber-500/20"
               onClick={() => void runCreativeOnPastedClause("lawyer")}
               type="button"
             >
-              <ScaleIcon className="size-3.5" />
-              <span>One-Page Lawyer Pack</span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-900 dark:text-amber-200">
+                <ScaleIcon className="size-3.5" />
+                2. Lawyer Pack
+              </span>
+              <span className="text-[11px] text-muted-foreground leading-snug">
+                Sign &amp; worry verdict, INR exposure &amp; 3 questions for counsel.
+              </span>
             </button>
             <button
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition-all duration-150 hover:-translate-y-0.5 hover:bg-emerald-500/25 dark:text-emerald-200"
+              className="group flex flex-col items-start gap-1 rounded-xl border border-emerald-500/40 bg-emerald-500/12 p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-emerald-500/20"
               onClick={() => void runCreativeOnPastedClause("ghost")}
               type="button"
             >
-              <GhostIcon className="size-3.5" />
-              <span>Ghost &amp; Shutdown Check</span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+                <GhostIcon className="size-3.5" />
+                3. Ghost &amp; Exit Check
+              </span>
+              <span className="text-[11px] text-muted-foreground leading-snug">
+                Auto-renewal notice cutoff &amp; 3-month shutdown cost breakdown.
+              </span>
             </button>
           </div>
         </div>
       ) : null}
       <PromptInput
-        className="rounded-2xl border-border/80 bg-card shadow-md ring-1 ring-black/[0.03] dark:ring-white/[0.04]"
+        className="rounded-2xl border-border/80 bg-card/95 shadow-lg shadow-black/[0.06] ring-1 ring-black/[0.04] backdrop-blur-xl transition-shadow focus-within:shadow-xl focus-within:ring-ring/40 dark:shadow-black/40 dark:ring-white/[0.08]"
         multiple
         onSubmit={handleSubmit}
       >
         <PromptInputAttachments />
         <PromptInputTextarea
-          className="min-h-16 pr-22 text-base md:text-sm"
+          className="min-h-14 pr-22 text-base md:text-sm"
           disabled={isResuming}
           onChange={(event) => {
             const val = event.currentTarget.value;
@@ -615,17 +651,18 @@ export function AgentChat({
           onCancel={requestCancellation}
         />
       </PromptInput>
-      <p className="px-2 text-center text-[11px] text-muted-foreground">
+      <p className="px-2 text-center text-[11px] tracking-wide text-muted-foreground">
         PDF, scanned PDF, DOCX, EML &amp; handwritten/Hindi photos supported · Not legal advice
       </p>
     </div>
   );
 
   return (
-    <main className="flex min-h-dvh flex-col bg-background text-foreground">
+    <main className="bg-desk-atmosphere flex min-h-dvh flex-col bg-background text-foreground">
       <ChatHeader
         alertCount={alertCount}
         canStartNewChat={showConversationLayout && activeSessionId !== undefined}
+        isDark={isDark}
         onOpenNewFeatures={
           showConversationLayout
             ? undefined
@@ -634,6 +671,7 @@ export function AgentChat({
               }
         }
         onToggleClosingSoon={() => setShowClosingSoon((prev) => !prev)}
+        onToggleTheme={toggleTheme}
         radarOpen={showClosingSoon}
         showBackToDashboard={showConversationLayout}
         showingFeaturesTab={!showConversationLayout && homeTab === "features"}
@@ -721,15 +759,16 @@ export function AgentChat({
                   Know what you&apos;re signing before it locks you in.
                 </h1>
                 <p className="max-w-2xl text-sm text-muted-foreground leading-relaxed">
-                  Built for Aditi&apos;s edtech team: risks ranked by{" "}
+                  Built for founders: understand real contract risks in minutes ranked by{" "}
                   <span className="font-semibold text-amber-700 dark:text-amber-300">
                     ₹ exposure
                   </span>
-                  , exact clause &amp; page quotes, notice-window alerts, and clear{" "}
+                  , catch contradictions before you sign, copy vendor pushback wording, and know
+                  when to{" "}
                   <span className="font-semibold text-rose-700 dark:text-rose-300">
                     &ldquo;Get a lawyer&rdquo;
-                  </span>{" "}
-                  calls.
+                  </span>
+                  .
                 </p>
               </div>
 
@@ -1197,16 +1236,20 @@ function ErrorMessage({ message }: { readonly message: string }) {
 function ChatHeader({
   alertCount,
   canStartNewChat,
+  isDark,
   onOpenNewFeatures,
   onToggleClosingSoon,
+  onToggleTheme,
   radarOpen,
   showBackToDashboard,
   showingFeaturesTab,
 }: {
   readonly alertCount: number;
   readonly canStartNewChat: boolean;
+  readonly isDark: boolean;
   readonly onOpenNewFeatures?: () => void;
   readonly onToggleClosingSoon: () => void;
+  readonly onToggleTheme: () => void;
   readonly radarOpen: boolean;
   readonly showBackToDashboard: boolean;
   readonly showingFeaturesTab: boolean;
@@ -1265,7 +1308,19 @@ function ChatHeader({
             </Link>
           </Button>
           <Button
+            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            className="rounded-xl"
+            onClick={onToggleTheme}
+            size="icon-sm"
+            title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            type="button"
+            variant="ghost"
+          >
+            {isDark ? <SunIcon className="size-4" /> : <MoonIcon className="size-4" />}
+          </Button>
+          <Button
             aria-label="Toggle Notice Radar"
+            className="rounded-xl"
             onClick={onToggleClosingSoon}
             size="sm"
             type="button"
@@ -1282,7 +1337,8 @@ function ChatHeader({
           {canStartNewChat ? (
             <Button
               aria-label="Start a new review"
-              onClick={() => window.location.assign("/s")}
+              className="rounded-xl"
+              onClick={() => window.location.assign("/")}
               size="sm"
               type="button"
               variant="ghost"
@@ -1313,8 +1369,14 @@ function ClosingSoonDrawer({
   readonly onClose: () => void;
 }) {
   return (
-    <div className="fixed inset-x-0 top-14 z-30 mx-auto w-full max-w-4xl px-4 pt-2 sm:px-6">
-      <div className="rounded-2xl border bg-card p-4 text-sm shadow-xl">
+    <>
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 top-14 z-20 bg-black/25 backdrop-blur-[2px]"
+        onClick={onClose}
+      />
+      <div className="fixed inset-x-0 top-14 z-30 mx-auto w-full max-w-4xl px-4 pt-2 sm:px-6">
+        <div className="rounded-2xl border border-border/80 bg-card/95 p-5 text-sm shadow-2xl ring-1 ring-black/[0.04] backdrop-blur-xl dark:ring-white/[0.06]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="font-semibold">
@@ -1464,8 +1526,9 @@ function ClosingSoonDrawer({
             ) : null}
           </div>
         )}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
